@@ -30,7 +30,7 @@ class TicketAssignment(Base):
         ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False
     )
     department_id: Mapped[int | None] = mapped_column(
-        ForeignKey("departments.id", ondelete="SET NULL")
+        ForeignKey("departments.id", ondelete="CASCADE")
     )
     assigned_to: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")

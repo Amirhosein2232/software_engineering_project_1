@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, status, Path, Response
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.auth.models import User
 from src.modules.admin.validation import (
@@ -27,6 +28,9 @@ from src.modules.admin.validation import (
 from src.shared.dependencies import require_roles
 from typing import Literal
 
+from src.modules.admin import service
+from src.shared.database import get_db
+
 router = APIRouter()
 
 Admin = Depends(require_roles("admin"))
@@ -49,6 +53,7 @@ async def list_users(
     role: RoleName | None = Query(None, description="Filter by role: `student`, `operator`, `admin`."),
     is_active: bool | None = Query(None, description="`true` = active only, `false` = deactivated only, omit = all."),
     search: str | None = Query(None, description="Search by username, email, phone, or full name (partial match)."),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **All users in the system.**
@@ -58,7 +63,14 @@ async def list_users(
 
     Newest users appear first.
     """
-    pass
+    return await service.list_users_service(
+        db,
+        page=page,
+        size=size,
+        role=role,
+        is_active=is_active,
+        search=search,
+    )
 
 
 @router.get(
@@ -68,15 +80,16 @@ async def list_users(
     tags=['ADMIN : USER - CRUD'],
 )
 async def get_user(
-    user_id: int,
+    user_id: int = Path(ge=1, description="User ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Full details of one user.**
 
     Returns **404** if the user doesn't exist.
     """
-    pass
+    return await service.get_user_service(db, user_id)
 
 
 @router.post(
@@ -89,6 +102,7 @@ async def get_user(
 async def create_user(
     payload: UserCreateRequest,
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Create a new user with any role.**
@@ -103,7 +117,16 @@ async def create_user(
     - `409 Conflict` — username, email, phone, or student_number already in use
     - `422 Unprocessable Entity` — validation failed (e.g., missing both email and phone)
     """
-    pass
+    return await service.create_user_service(
+        db,
+        username=payload.username,
+        password=payload.password,
+        role_id=payload.role_id,
+        email=payload.email,
+        phone_number=payload.phone_number,
+        full_name=payload.full_name,
+        student_number=payload.student_number,
+    )
 
 
 @router.patch(
@@ -113,9 +136,10 @@ async def create_user(
     tags=['ADMIN : USER - CRUD'],
 )
 async def update_user(
-    user_id: int,
     payload: UserUpdateRequest,
+    user_id: int = Path(ge=1, description="User ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Update user fields.** Only include what you want to change.
@@ -130,7 +154,11 @@ async def update_user(
     - `404 Not Found` — user doesn't exist
     - `409 Conflict` — new email / phone / student_number already in use
     """
-    pass
+    return await service.update_user_service(
+        db,
+        user_id,
+        payload_data=payload.model_dump(exclude_unset=True),
+    )
 
 
 @router.delete(
@@ -140,8 +168,9 @@ async def update_user(
     tags=['ADMIN : USER - CRUD'],
 )
 async def deactivate_user(
-    user_id: int,
+    user_id: int = Path(ge=1, description="User ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Deactivate a user.**
@@ -156,7 +185,12 @@ async def deactivate_user(
     - `404 Not Found` — user doesn't exist
     - `409 Conflict` — user is already deactivated (no-op, but we signal it)
     """
-    pass
+    await service.deactivate_user_service(
+        db,
+        target_user_id=user_id,
+        acting_user_id=user.id,
+    )
+    return Response(status_code=204)
 
 
 @router.patch(
@@ -166,8 +200,9 @@ async def deactivate_user(
     tags=['ADMIN : USER - CRUD'],
 )
 async def activate_user(
-    user_id: int,
+    user_id: int= Path(ge=1, description="User ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Reactivate a deactivated user.**
@@ -178,7 +213,7 @@ async def activate_user(
     - `404 Not Found` — user doesn't exist
     - `409 Conflict` — user is already active
     """
-    pass
+    return await service.activate_user_service(db, user_id)
 
 
 # ==========================================
@@ -193,13 +228,14 @@ async def activate_user(
 )
 async def list_departments(
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **All departments.**
 
     Use this to populate the department dropdown when routing a ticket.
     """
-    pass
+    return await service.list_departments_service(db)
 
 
 @router.get(
@@ -209,8 +245,9 @@ async def list_departments(
     tags=['ADMIN : DEPARTMENTS - CRUD'],
 )
 async def get_department(
-    department_id: int,
+    department_id: int = Path(ge=1, description="Department ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **One department, including its list of member operators.**
@@ -221,7 +258,7 @@ async def get_department(
     **Errors:**
     - `404 Not Found` — department doesn't exist
     """
-    pass
+    return await service.get_department_service(db, department_id)
 
 
 @router.post(
@@ -234,6 +271,7 @@ async def get_department(
 async def create_department(
     payload: DepartmentCreateRequest,
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Create a new department.**
@@ -244,7 +282,11 @@ async def create_department(
     **Errors:**
     - `409 Conflict` — a department with this name already exists
     """
-    pass
+    return await service.create_department_service(
+        db,
+        name=payload.name,
+        description=payload.description,
+    )
 
 
 @router.patch(
@@ -254,9 +296,10 @@ async def create_department(
     tags=['ADMIN : DEPARTMENTS - CRUD'],
 )
 async def update_department(
-    department_id: int,
     payload: DepartmentUpdateRequest,
+    department_id: int = Path(ge=1, description="Department ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Update a department's name or description.**
@@ -265,7 +308,11 @@ async def update_department(
     - `404 Not Found` — department doesn't exist
     - `409 Conflict` — new name collides with another department
     """
-    pass
+    return await service.update_department_service(
+        db,
+        department_id,
+        payload_data=payload.model_dump(exclude_unset=True),
+    )
 
 
 @router.delete(
@@ -275,23 +322,30 @@ async def update_department(
     tags=['ADMIN : DEPARTMENTS - CRUD'],
 )
 async def delete_department(
-    department_id: int,
+    department_id: int = Path(ge=1, description="Department ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Delete a department.**
 
     **What gets affected:**
-    - All `department_members` rows for this department are removed (cascade)
-    - Tickets routed to this department become unrouted
-    - Active assignments to this department are removed
+    - All `department_members` rows for this department are removed (FK CASCADE).
+    - All `ticket_assignments` pointing to this department are **deleted**,
+    including active ones. Affected tickets (unless already `resolved`) are
+    reset to `registered` and appear in `GET /admin/tickets?assigned=none`
+    for re-routing.
+    - The department row is deleted.
+
+    This action **cannot be undone**.
 
     **Returns `204 No Content`.**
 
     **Errors:**
     - `404 Not Found` — department doesn't exist
     """
-    pass
+    await service.delete_department_service(db, department_id)
+    return Response(status_code=204)
 
 
 @router.post(
@@ -301,9 +355,10 @@ async def delete_department(
     tags=['ADMIN : DEPARTMENTS - CRUD'],
 )
 async def add_department_member(
-    department_id: int,
     payload: AddMemberRequest,
+    department_id: int = Path(ge=1, description="Department ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Add a user to a department as a member.**
@@ -314,7 +369,10 @@ async def add_department_member(
     - `404 Not Found` — department or user doesn't exist
     - `409 Conflict` — user is already a member
     """
-    pass
+    await service.add_department_member_service(
+        db, department_id, payload.user_id
+    )
+    return Response(status_code=status.HTTP_201_CREATED)
 
 
 @router.delete(
@@ -324,9 +382,10 @@ async def add_department_member(
     tags=['ADMIN : DEPARTMENTS - CRUD'],
 )
 async def remove_department_member(
-    department_id: int,
-    user_id: int,
+    department_id: int = Path(ge=1, description="Department ID. Starts at 1."),
+    user_id: int = Path(ge=1, description="User ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Remove a user from a department.**
@@ -340,7 +399,8 @@ async def remove_department_member(
     **Errors:**
     - `404 Not Found` — membership doesn't exist
     """
-    pass
+    await service.remove_department_member_service(db, department_id, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ==========================================
@@ -355,10 +415,15 @@ async def remove_department_member(
 )
 async def list_categories(
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
-    """**All ticket categories.**"""
-    pass
+    """
+    **All ticket categories.**
 
+    Used to populate the category dropdown on the ticket-creation form and
+    the admin's category-management page.
+    """
+    return await service.list_categories_service(db)
 
 @router.post(
     "/categories",
@@ -370,6 +435,7 @@ async def list_categories(
 async def create_category(
     payload: CategoryCreateRequest,
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Create a new ticket category.**
@@ -377,7 +443,11 @@ async def create_category(
     **Errors:**
     - `409 Conflict` — category with this name already exists
     """
-    pass
+    return await service.create_category_service(
+        db,
+        name=payload.name,
+        description=payload.description,
+    )
 
 
 @router.patch(
@@ -387,18 +457,27 @@ async def create_category(
     tags=['ADMIN : CATEGORIES - CRUD'],
 )
 async def update_category(
-    category_id: int,
+   
     payload: CategoryUpdateRequest,
+    category_id: int = Path(ge=1, description="Category ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Update a category's name or description.**
 
+    Only include the fields you want to change.
+
     **Errors:**
     - `404 Not Found` — category doesn't exist
-    - `409 Conflict` — new name collides
+    - `409 Conflict` — new name collides with another category
+    - `422 Unprocessable Entity` — tried to set `name` to `null`
     """
-    pass
+    return await service.update_category_service(
+        db,
+        category_id,
+        payload_data=payload.model_dump(exclude_unset=True),
+    )
 
 
 @router.delete(
@@ -408,21 +487,28 @@ async def update_category(
     tags=['ADMIN : CATEGORIES - CRUD'],
 )
 async def delete_category(
-    category_id: int,
+    category_id: int = Path(ge=1, description="Category ID. Starts at 1."),
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Delete a category.**
 
-    Tickets that were in this category get `category_id = NULL`
-    (they become "Uncategorized") — they are **not** deleted.
+    **Tickets in this category block the delete.** If any ticket still
+    references this category, the request is refused with `409 Conflict`.
+    Reassign those tickets to another category first, then retry.
 
-    **Returns `204 No Content`.**
+    This is deliberate: deleting a category shouldn't silently hide
+    tickets' categorization. Tickets are never deleted by this endpoint.
+
+    **Returns `204 No Content`** — no JSON body.
 
     **Errors:**
     - `404 Not Found` — category doesn't exist
+    - `409 Conflict` — one or more tickets reference this category
     """
-    pass
+    await service.delete_category_service(db, category_id)
+    return Response(status_code=204)
 
 
 # ==========================================
@@ -438,7 +524,7 @@ async def delete_category(
 async def list_tickets(
     user: User = Admin,
     page: int = Query(1, ge=1, description="Page number. Starts at 1."),
-    size: int = Query(20, ge=1, le=100, description="How many per page (1–100)."),
+    size: int = Query(20, ge=1, le=100, description="How many per page (1-100)."),
     status_filter: TicketStatusFilter | None = Query(
         None,
         alias="status",

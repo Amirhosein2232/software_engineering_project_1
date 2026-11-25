@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status, Path
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.auth.models import User
 from src.modules.student.validation import (
@@ -11,6 +12,8 @@ from src.modules.student.validation import (
     TicketUpdateRequest,
 )
 from src.shared.dependencies import get_current_user
+from src.modules.student import service
+from src.shared.database import get_db
 
 from typing import Literal
 
@@ -29,13 +32,15 @@ TicketStatus = Literal["registered", "in_progress", "waiting_for_student", "reso
 )
 async def list_categories(
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+
 ):
     """
     Get all available ticket categories.
 
     Use this to fill the category dropdown when creating a new ticket.
     """
-    pass
+    return await service.list_categories_service(db)
 
 
 # ==========================================
@@ -52,15 +57,30 @@ async def list_categories(
 async def create_ticket(
     payload: TicketCreateRequest,
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """
-    Submit a new support ticket.
+    **Submit a new support ticket.**
 
     - New tickets always start with the status `registered`.
-    - A unique `tracking_number` is generated automatically.
-    - Returns the newly created ticket details.
+    - A unique `tracking_number` is generated automatically (format:
+      `T-YYYYMMDD-XXXXXX`).
+    - The creator is the caller — cannot be forged.
+    - Returns the newly created ticket, including its `id` and
+      `tracking_number`.
+
+    **Errors:**
+    - `404 Not Found` — the specified `category_id` doesn't exist
+    - `422 Unprocessable Entity` — validation failed (missing title/description,
+      invalid category_id format)
     """
-    pass
+    return await service.create_ticket_service(
+        db,
+        creator_id=user.id,
+        category_id=payload.category_id,
+        title=payload.title,
+        description=payload.description,
+    )
 
 
 @router.get(
@@ -79,14 +99,22 @@ async def list_my_tickets(
         description="Filter by status: `registered`, `in_progress`, "
                     "`waiting_for_student`, or `resolved`",
     ),
-    category_id: int | None = Query(None, gt=0, description="Filter by category ID"),
+    category_id: int | None = Query(None, ge=1, description="Filter by category ID"),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Get a paginated list of your support tickets, ordered from newest to oldest.
 
     You can optionally filter the list by `status` or `category_id`.
     """
-    pass
+    return await service.list_my_tickets_service(
+        db,
+        creator_id=user.id,
+        page=page,
+        size=size,
+        status=status_filter,
+        category_id=category_id,
+    )
 
 
 @router.get(
@@ -96,15 +124,18 @@ async def list_my_tickets(
     tags=["TICKETS - CRUD"],
 )
 async def get_my_ticket(
-    ticket_id: int,
+    ticket_id: int = Path(ge=1, description="Ticket ID"),
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Get the full details of a specific ticket you own.
 
     Returns a **404 Not Found** error if the ticket doesn't exist or belongs to someone else.
     """
-    pass
+    return await service.get_my_ticket_service(
+        db, ticket_id=ticket_id, creator_id=user.id
+    )
 
 
 @router.patch(
@@ -114,9 +145,10 @@ async def get_my_ticket(
     tags=["TICKETS - CRUD"],
 )
 async def update_my_ticket(
-    ticket_id: int,
     payload: TicketUpdateRequest,
+    ticket_id: int = Path(ge=1, description="Ticket ID"),
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Update the `title` or `description` of your ticket.
@@ -125,7 +157,12 @@ async def update_my_ticket(
     - Once support starts working on it, editing is locked. Send a message instead to add more details.
     - Only include the fields you want to change.
     """
-    pass
+    return await service.update_my_ticket_service(
+        db,
+        ticket_id=ticket_id,
+        creator_id=user.id,
+        payload_data=payload.model_dump(exclude_unset=True),
+    )
 
 
 @router.delete(
@@ -135,8 +172,9 @@ async def update_my_ticket(
     tags=["TICKETS - CRUD"],
 )
 async def delete_my_ticket(
-    ticket_id: int,
+    ticket_id: int = Path(ge=1, description="Ticket ID"),
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Permanently delete one of your tickets.
@@ -144,7 +182,10 @@ async def delete_my_ticket(
     - You can only delete a ticket while its status is `registered`.
     - Once support responds or changes the status, the ticket can no longer be deleted.
     """
-    pass
+    await service.delete_my_ticket_service(
+        db, ticket_id=ticket_id, creator_id=user.id
+    )
+    return Response(status_code=204)
 
 
 # ==========================================
@@ -158,15 +199,18 @@ async def delete_my_ticket(
     tags=["MESSAGES"],
 )
 async def list_ticket_messages(
-    ticket_id: int,
+    ticket_id: int = Path(ge=1, description="Ticket ID"),
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Get all messages on your ticket, ordered from oldest to newest.
 
     Private internal notes made by support staff are hidden.
     """
-    pass
+    return await service.list_ticket_messages_service(
+        db, ticket_id=ticket_id, creator_id=user.id
+    )
 
 
 @router.post(
@@ -177,9 +221,10 @@ async def list_ticket_messages(
     tags=["MESSAGES"],
 )
 async def post_ticket_message(
-    ticket_id: int,
     payload: MessageCreateRequest,
+    ticket_id: int = Path(ge=1, description="Ticket ID"),
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Reply to your ticket with a new message.
@@ -187,4 +232,6 @@ async def post_ticket_message(
     - You can only send messages when the ticket status is `in_progress` or `waiting_for_student`.
     - Messaging is disabled if the ticket is still `registered` or already `resolved`.
     """
-    pass
+    return await service.post_ticket_message_service(
+        db, ticket_id=ticket_id, creator_id=user.id, body=payload.body
+    )

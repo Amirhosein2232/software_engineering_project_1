@@ -33,7 +33,7 @@ class Ticket(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     category_id: Mapped[int | None] = mapped_column(
-        ForeignKey("categories.id", ondelete="SET NULL")
+        ForeignKey("categories.id", ondelete="RESTRICT")
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
