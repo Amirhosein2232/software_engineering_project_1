@@ -9,19 +9,30 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 # Reusable validators
 # ===========================================================================
 
-_IRAN_PHONE_RE = re.compile(r"^(?:\+98|0)?9\d{9}$")
+_ASCII_PHONE_RE = re.compile(r"^(?:\+98|0)?9[0-9]{9}$")
+_OTP_RE = re.compile(r"^[0-9]{6}$")
+
+
+def normalize_email(value: str) -> str:
+    return value.strip().lower()
 
 
 def verify_iranian_phone(value: str) -> str:
-    if not _IRAN_PHONE_RE.match(value):
+    cleaned = value.strip().replace(" ", "")
+    if not _ASCII_PHONE_RE.match(cleaned):
         raise ValueError("Invalid Iranian mobile number")
-    # Normalize to +989XXXXXXXXX
-    digits = value.lstrip("+").replace(" ", "")
+    digits = cleaned.lstrip("+")
     if digits.startswith("98"):
         return f"+{digits}"
     if digits.startswith("0"):
         return f"+98{digits[1:]}"
     return f"+98{digits}"
+
+
+def verify_otp_code(value: str) -> str:
+    if not _OTP_RE.match(value):
+        raise ValueError("OTP must be exactly 6 ASCII digits")
+    return value
 
 
 def verify_password_strength(value: str) -> str:
@@ -41,11 +52,17 @@ def verify_password_strength(value: str) -> str:
 class EmailOTPRequest(BaseModel):
     email: EmailStr = Field(
         ...,
+        max_length=254,
         description="Email address to receive the 6-digit code. The endpoint "
                     "(signup vs change) already determines the purpose — do not "
                     "send a `purpose` field.",
         examples=["student@university.edu"],
     )
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v: str) -> str:
+        return normalize_email(v)
 
 
 class PhoneOTPRequest(BaseModel):
@@ -118,16 +135,21 @@ class _BaseSignup(BaseModel):
     @field_validator("otp_code")
     @classmethod
     def _otp_digits(cls, v: str) -> str:
-        if not v.isdigit():
-            raise ValueError("OTP must be exactly 6 digits")
-        return v
+        return verify_otp_code(v)
+
 
 class SignupEmailRequest(_BaseSignup):
     email: EmailStr = Field(
         ...,
+        max_length=254,
         description="Must match the email you requested the signup OTP for.",
         examples=["student@university.edu"],
     )
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v: str) -> str:
+        return normalize_email(v)
 
 
 class SignupPhoneRequest(_BaseSignup):
@@ -193,9 +215,14 @@ class ProfileUpdateRequest(BaseModel):
         return v
 
     @model_validator(mode="after")
-    def _at_least_one(self):
+    def _validate_fields(self):
         if not self.model_fields_set:
             raise ValueError("At least one field must be provided")
+        for field_name in ("full_name", "student_number"):
+            if field_name in self.model_fields_set and getattr(self, field_name) is None:
+                raise ValueError(
+                    f"`{field_name}` cannot be null. Omit it to leave unchanged."
+                )
         return self
 
 
@@ -206,13 +233,14 @@ class ProfileUpdateRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     old_password: str = Field(
         ...,
-        description="Your current password (second factor before allowing the change).",
+        description="Your current password — used for re-authentication before "
+                    "allowing the change.",
         examples=["MyStrongPass123"],
     )
     new_password: str = Field(
         ...,
-        description="The code sent to the **new** email address via "
-                    "`/request_otp/change/email`. Single-use, 2-minute expiry.",
+        description="New password. At least 8 characters with a letter and a digit. "
+                    "Must differ from the old one.",
         examples=["NewStrongPass456"],
     )
 
@@ -222,7 +250,7 @@ class ChangePasswordRequest(BaseModel):
         return verify_password_strength(v)
 
     @model_validator(mode="after")
-    def _must_differ(self): 
+    def _must_differ(self):
         if self.old_password == self.new_password:
             raise ValueError("New password must differ from old password")
         return self
@@ -231,6 +259,7 @@ class ChangePasswordRequest(BaseModel):
 class ChangeEmailRequest(BaseModel):
     new_email: EmailStr = Field(
         ...,
+        max_length=254,
         description="The new email address.",
         examples=["new.email@university.edu"],
     )
@@ -238,17 +267,20 @@ class ChangeEmailRequest(BaseModel):
         ...,
         min_length=6,
         max_length=6,
-        description="The code sent to the **current** account via "
+        description="The code sent to the **new** email address via "
                     "`/request_otp/change/email`. Single-use, 2-minute expiry.",
         examples=["123456"],
     )
 
+    @field_validator("new_email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v: str) -> str:
+        return normalize_email(v)
+
     @field_validator("otp_code")
     @classmethod
     def _otp_digits(cls, v: str) -> str:
-        if not v.isdigit():
-            raise ValueError("OTP must be exactly 6 digits")
-        return v
+        return verify_otp_code(v)
 
 
 class ChangePhoneRequest(BaseModel):
@@ -275,10 +307,7 @@ class ChangePhoneRequest(BaseModel):
     @field_validator("otp_code")
     @classmethod
     def _otp_digits(cls, v: str) -> str:
-        if not v.isdigit():
-            raise ValueError("OTP must be exactly 6 digits")
-        return v
-    
+        return verify_otp_code(v)
 
 
 # ===========================================================================

@@ -1,9 +1,8 @@
-from urllib.parse import quote_plus
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
-
 from pathlib import Path
 from urllib.parse import quote_plus
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # config.py lives at: backend/src/shared/config.py
 # parents[0] = src/shared
@@ -11,6 +10,7 @@ from urllib.parse import quote_plus
 # parents[2] = backend
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_PATH = BACKEND_DIR / ".env"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -27,7 +27,9 @@ class Settings(BaseSettings):
 
     redis_url: str = Field(default="redis://localhost:6379/0", validation_alias="REDIS_URL")
 
-    jwt_secret: str = Field(validation_alias="JWT_SECRET")
+    cookie_secure: bool = Field(default=False, validation_alias="COOKIE_SECURE")
+
+    jwt_secret: str = Field(min_length=32, validation_alias="JWT_SECRET")
     jwt_algorithm: str = Field(default="HS256", validation_alias="JWT_ALGORITHM")
     access_token_expire_minutes: int = Field(default=15, validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES")
     refresh_token_expire_days: int = Field(default=7, validation_alias="REFRESH_TOKEN_EXPIRE_DAYS")

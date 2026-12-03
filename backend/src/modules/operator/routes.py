@@ -1,6 +1,8 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.auth.models import User
+from src.modules.operator import service
 from src.modules.operator.validation import (
     AssignSelfRequest,
     AssignmentFilter,
@@ -14,11 +16,13 @@ from src.modules.operator.validation import (
     TicketOut,
     TicketStatus,
 )
+from src.shared.database import get_db
 from src.shared.dependencies import require_roles
 
-router = APIRouter()
+router = APIRouter(prefix="/operator", tags=["OPERATOR"])
 
 Operator = Depends(require_roles("operator", "admin"))
+
 
 @router.get(
     "/departments",
@@ -28,7 +32,7 @@ Operator = Depends(require_roles("operator", "admin"))
 )
 async def list_my_departments(
     user: User = Operator,
-    
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Departments you belong to.**
@@ -43,8 +47,11 @@ async def list_my_departments(
     Show the `name` to the operator. When they pick one, pass the `id` as
     `department_id` to `GET /operator/tickets` to filter.
 
+    If you belong to only one department, you can skip this dropdown entirely
+    — just call `GET /operator/tickets` without a `department_id` filter.
     """
-    pass
+    return await service.list_my_departments_service(db, user.id)
+
 
 @router.get(
     "/tickets",
@@ -78,6 +85,7 @@ async def list_department_tickets(
     tracking_number: str | None = Query(
         None, description="Optional exact-match filter by tracking number."
     ),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Your department's ticket queue.**
@@ -105,7 +113,17 @@ async def list_department_tickets(
 
     **Empty result:** `items: []`, `total: 0`. Show a friendly "nothing here."
     """
-    pass
+    return await service.list_department_tickets_service(
+        db,
+        user_id=user.id,
+        page=page,
+        size=size,
+        assigned=assigned,
+        status=status_filter,
+        category_id=category_id,
+        department_id=department_id,
+        tracking_number=tracking_number,
+    )
 
 
 @router.get(
@@ -115,8 +133,9 @@ async def list_department_tickets(
     tags=["OPERATOR : TICKETS"],
 )
 async def get_ticket(
-    ticket_id: int,
     user: User = Operator,
+    ticket_id: int = Path(ge=1, description="Ticket ID. Starts at 1."),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **The ticket detail page.**
@@ -131,7 +150,9 @@ async def get_ticket(
     - The assigned operator (or `null` if unassigned)
     - The current department id
     """
-    pass
+    return await service.get_ticket_service(
+        db, ticket_id=ticket_id, user_id=user.id
+    )
 
 
 @router.post(
@@ -142,9 +163,10 @@ async def get_ticket(
     tags=["OPERATOR : ASSIGNMENTS"],
 )
 async def assign_to_self(
-    ticket_id: int,
     payload: AssignSelfRequest,
     user: User = Operator,
+    ticket_id: int = Path(ge=1, description="Ticket ID. Starts at 1."),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Claim an unassigned ticket from your department queue.**
@@ -163,7 +185,9 @@ async def assign_to_self(
     - `404 Not Found` — ticket doesn't exist or isn't in your department
     - `409 Conflict` — ticket is already assigned to someone
     """
-    pass
+    return await service.assign_to_self_service(
+        db, ticket_id=ticket_id, user_id=user.id, note=payload.note
+    )
 
 
 @router.post(
@@ -173,9 +197,10 @@ async def assign_to_self(
     tags=["OPERATOR : ASSIGNMENTS"],
 )
 async def release_ticket(
-    ticket_id: int,
     payload: ReleaseRequest,
     user: User = Operator,
+    ticket_id: int = Path(ge=1, description="Ticket ID. Starts at 1."),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Cancel the assignment and hand the ticket back to the student.**
@@ -199,7 +224,10 @@ async def release_ticket(
     - `404 Not Found` — ticket doesn't exist or isn't in your department
     - `400 Bad Request` — ticket is already resolved
     """
-    pass
+    return await service.release_ticket_service(
+        db, ticket_id=ticket_id, user_id=user.id, note=payload.note
+    )
+
 
 @router.post(
     "/tickets/{ticket_id}/resolve",
@@ -208,9 +236,10 @@ async def release_ticket(
     tags=["OPERATOR : ASSIGNMENTS"],
 )
 async def resolve_ticket(
-    ticket_id: int,
     payload: ResolveRequest,
     user: User = Operator,
+    ticket_id: int = Path(ge=1, description="Ticket ID. Starts at 1."),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Mark the ticket as done.**
@@ -234,7 +263,10 @@ async def resolve_ticket(
     - `404 Not Found` — ticket doesn't exist or isn't in your department
     - `400 Bad Request` — ticket is already resolved
     """
-    pass
+    return await service.resolve_ticket_service(
+        db, ticket_id=ticket_id, user_id=user.id, note=payload.note
+    )
+
 
 @router.patch(
     "/tickets/{ticket_id}/status",
@@ -243,9 +275,10 @@ async def resolve_ticket(
     tags=["OPERATOR : ASSIGNMENTS"],
 )
 async def change_ticket_status(
-    ticket_id: int,
     payload: StatusChangeRequest,
     user: User = Operator,
+    ticket_id: int = Path(ge=1, description="Ticket ID. Starts at 1."),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Switch the ticket between `in_progress` and `waiting_for_student`.**
@@ -273,7 +306,9 @@ async def change_ticket_status(
     - `404 Not Found` — ticket doesn't exist or isn't in your department
     - `400 Bad Request` — invalid transition (e.g., you sent `resolved`)
     """
-    pass
+    return await service.change_ticket_status_service(
+        db, ticket_id=ticket_id, user_id=user.id, new_status=payload.new_status
+    )
 
 
 @router.get(
@@ -283,8 +318,9 @@ async def change_ticket_status(
     tags=["OPERATOR : MESSAGES"],
 )
 async def list_messages(
-    ticket_id: int,
     user: User = Operator,
+    ticket_id: int = Path(ge=1, description="Ticket ID. Starts at 1."),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **The full conversation thread on a ticket.**
@@ -298,7 +334,9 @@ async def list_messages(
     **Errors:**
     - `404 Not Found` — ticket doesn't exist or isn't in your department
     """
-    pass
+    return await service.list_messages_service(
+        db, ticket_id=ticket_id, user_id=user.id
+    )
 
 
 @router.post(
@@ -309,9 +347,10 @@ async def list_messages(
     tags=["OPERATOR : MESSAGES"],
 )
 async def post_message(
-    ticket_id: int,
     payload: MessageCreateRequest,
     user: User = Operator,
+    ticket_id: int = Path(ge=1, description="Ticket ID. Starts at 1."),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Reply to the student (public) or leave an internal note.**
@@ -334,4 +373,10 @@ async def post_message(
     - `404 Not Found` — ticket doesn't exist or isn't in your department
     - `400 Bad Request` — ticket is already resolved
     """
-    pass
+    return await service.post_message_service(
+        db,
+        ticket_id=ticket_id,
+        user_id=user.id,
+        body=payload.body,
+        is_internal=payload.is_internal,
+    )

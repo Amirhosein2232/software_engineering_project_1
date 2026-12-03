@@ -36,7 +36,7 @@ app.add_middleware(
 )
 
 # Dynamic Submodule Routing Mounts
-app.include_router(auth_router, prefix="/api/auth")
+app.include_router(auth_router)
 app.include_router(student_router, prefix="/api/student")
 app.include_router(operator_router, prefix="/api/operator")
 app.include_router(admin_router, prefix="/api/admin")

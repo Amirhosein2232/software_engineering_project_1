@@ -21,7 +21,7 @@ from src.shared.database import get_db
 from src.shared.dependencies import get_current_user
 from src.modules.auth.models import User
 
-router = APIRouter()
+router = APIRouter(prefix="/api/auth")
 
 # ---------------------------------------------------------------------------
 # Cookie + request helpers
@@ -35,7 +35,7 @@ def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
         key=REFRESH_COOKIE_NAME,
         value=refresh_token,
         httponly=True,
-        secure=False,      # True in production (HTTPS only)
+        secure=settings.cookie_secure,   # True in production (HTTPS), False in local dev
         samesite="lax",
         max_age=settings.refresh_token_expire_days * 24 * 60 * 60,
         path=REFRESH_COOKIE_PATH,
@@ -508,6 +508,7 @@ async def update_my_profile(
 @router.put("/change/password", tags=['PROFILE'], status_code=204)
 async def change_my_password(
     payload: ChangePasswordRequest,
+    response: Response,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -545,7 +546,9 @@ async def change_my_password(
         old_password=payload.old_password,
         new_password=payload.new_password,
     )
-    return Response(status_code=204)
+    _clear_refresh_cookie(response)
+    response.status_code = 204
+    return response
 
 
 @router.put("/change/email", tags=['PROFILE'], response_model=UserOut)
