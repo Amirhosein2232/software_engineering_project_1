@@ -1,13 +1,13 @@
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
+from typing import Literal, Optional
 
 # ===========================================================================
 # Constants
 # ===========================================================================
 
+TicketStatus = Literal["registered", "in_progress", "waiting_for_student", "resolved"]
 TICKET_STATUSES = ("registered", "in_progress", "waiting_for_student", "resolved")
 
 

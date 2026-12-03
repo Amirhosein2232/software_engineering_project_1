@@ -1,7 +1,4 @@
-import secrets
-from datetime import datetime, timezone
-
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.admin.models import Category
@@ -79,13 +76,6 @@ async def list_tickets_by_creator(
 # Tickets — write
 # ---------------------------------------------------------------------------
 
-async def tracking_number_exists(db: AsyncSession, tracking_number: str) -> bool:
-    result = await db.execute(
-        select(Ticket.id).where(Ticket.tracking_number == tracking_number)
-    )
-    return result.scalar_one_or_none() is not None
-
-
 async def create_ticket(
     db: AsyncSession,
     *,
@@ -104,7 +94,7 @@ async def create_ticket(
         status="registered",
     )
     db.add(ticket)
-    await db.commit()
+    await db.flush()
     await db.refresh(ticket)
     return ticket
 
@@ -117,14 +107,14 @@ async def update_ticket_fields(
 ) -> Ticket:
     for key, value in fields.items():
         setattr(ticket, key, value)
-    await db.commit()
+    await db.flush()
     await db.refresh(ticket)
     return ticket
 
 
 async def delete_ticket(db: AsyncSession, ticket: Ticket) -> None:
     await db.delete(ticket)
-    await db.commit()
+    await db.flush()
 
 
 # ---------------------------------------------------------------------------
@@ -164,6 +154,6 @@ async def create_message(
         is_internal=False,  # students can never create internal notes
     )
     db.add(message)
-    await db.commit()
+    await db.flush()
     await db.refresh(message)
     return message

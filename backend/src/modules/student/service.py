@@ -64,6 +64,16 @@ async def _get_owned_ticket_or_404(
     return ticket
 
 
+async def _build_ticket_out(db: AsyncSession, ticket: Ticket) -> TicketOut:
+    """Helper to construct TicketOut, resolving category_name."""
+    category = (
+        await repo.get_category_by_id(db, ticket.category_id)
+        if ticket.category_id
+        else None
+    )
+    return _ticket_to_out(ticket, category)
+
+
 # ---------------------------------------------------------------------------
 # Categories
 # ---------------------------------------------------------------------------
@@ -93,12 +103,12 @@ async def create_ticket_service(
     if category is None:
         raise HTTPException(404, "Category not found")
 
-    # 2. Insert with retry on tracking number collision (very rare)
-    max_attempts = 3
+    # 2. Insert, retrying on tracking-number collision (UNIQUE constraint).
+    #    Pre-checking with a SELECT is redundant: the DB constraint is the
+    #    source of truth, and a pre-check has a TOCTOU race anyway.
+    max_attempts = 5
     for attempt in range(max_attempts):
         tracking = _generate_tracking_number()
-        if await repo.tracking_number_exists(db, tracking):
-            continue
         try:
             ticket = await repo.create_ticket(
                 db,
@@ -108,6 +118,7 @@ async def create_ticket_service(
                 title=title,
                 description=description,
             )
+            await db.commit()
             return _ticket_to_out(ticket, category)
         except IntegrityError:
             await db.rollback()
@@ -116,6 +127,7 @@ async def create_ticket_service(
                     500, "Could not generate a unique tracking number"
                 )
 
+    # Unreachable — the loop either returns or raises on the last attempt
     raise HTTPException(500, "Could not generate a unique tracking number")
 
 
@@ -183,13 +195,7 @@ async def get_my_ticket_service(
     creator_id: int,
 ) -> TicketOut:
     ticket = await _get_owned_ticket_or_404(db, ticket_id, creator_id)
-
-    category = (
-        await repo.get_category_by_id(db, ticket.category_id)
-        if ticket.category_id
-        else None
-    )
-    return _ticket_to_out(ticket, category)
+    return await _build_ticket_out(db, ticket)
 
 
 async def update_my_ticket_service(
@@ -213,8 +219,17 @@ async def update_my_ticket_service(
         if required_field in payload_data and payload_data[required_field] is None:
             raise HTTPException(422, f"`{required_field}` cannot be set to null")
 
+    # Fetch category once — reused by both the no-op and update paths.
+    # Safe to reuse within this request: nothing between here and the
+    # final return mutates ticket.category_id.
+    category = (
+        await repo.get_category_by_id(db, ticket.category_id)
+        if ticket.category_id
+        else None
+    )
+
     if not payload_data:
-        return await _build_ticket_out(db, ticket)
+        return _ticket_to_out(ticket, category)
 
     try:
         updated = await repo.update_ticket_fields(db, ticket, fields=payload_data)
@@ -222,22 +237,9 @@ async def update_my_ticket_service(
         await db.rollback()
         raise HTTPException(409, "Conflict: invalid update")
 
-    category = (
-        await repo.get_category_by_id(db, updated.category_id)
-        if updated.category_id
-        else None
-    )
+    await db.commit()
+
     return _ticket_to_out(updated, category)
-
-
-async def _build_ticket_out(db: AsyncSession, ticket: Ticket) -> TicketOut:
-    """Helper to construct TicketOut, resolving category_name."""
-    category = (
-        await repo.get_category_by_id(db, ticket.category_id)
-        if ticket.category_id
-        else None
-    )
-    return _ticket_to_out(ticket, category)
 
 
 async def delete_my_ticket_service(
@@ -255,6 +257,7 @@ async def delete_my_ticket_service(
         )
 
     await repo.delete_ticket(db, ticket)
+    await db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -267,7 +270,6 @@ async def list_ticket_messages_service(
     ticket_id: int,
     creator_id: int,
 ) -> list[MessageOut]:
-    # Ownership check first
     await _get_owned_ticket_or_404(db, ticket_id, creator_id)
 
     messages = await repo.list_public_messages(db, ticket_id)
@@ -296,4 +298,9 @@ async def post_ticket_message_service(
         sender_id=creator_id,
         body=body,
     )
+
+    # Touch updated_at; the same commit persists both the message and this.
+    ticket.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+
     return _message_to_out(message)

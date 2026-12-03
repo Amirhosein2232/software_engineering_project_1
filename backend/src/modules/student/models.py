@@ -41,7 +41,10 @@ class Ticket(Base):
         String(50), nullable=False, server_default="registered"
     )
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        server_default=func.now(),
+        onupdate=func.now(),
+        )
     closed_at: Mapped[datetime | None] = mapped_column()
 
     creator: Mapped["User | None"] = relationship("User", back_populates="tickets")

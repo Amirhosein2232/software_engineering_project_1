@@ -9,16 +9,14 @@ from src.modules.student.validation import (
     TicketCreateRequest,
     TicketListOut,
     TicketOut,
+    TicketStatus,
     TicketUpdateRequest,
 )
-from src.shared.dependencies import get_current_user
 from src.modules.student import service
 from src.shared.database import get_db
+from src.shared.dependencies import require_roles
 
-from typing import Literal
-
-router = APIRouter()
-TicketStatus = Literal["registered", "in_progress", "waiting_for_student", "resolved"]
+router = APIRouter(prefix="/api/student")
 
 # ==========================================
 # CATEGORIES (read-only, for the create form)
@@ -31,7 +29,7 @@ TicketStatus = Literal["registered", "in_progress", "waiting_for_student", "reso
     tags=["CATEGORIES"],
 )
 async def list_categories(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("student")),
     db: AsyncSession = Depends(get_db),
 
 ):
@@ -56,7 +54,7 @@ async def list_categories(
 )
 async def create_ticket(
     payload: TicketCreateRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("student")),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -90,7 +88,7 @@ async def create_ticket(
     tags=["TICKETS - CRUD"],
 )
 async def list_my_tickets(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("student")),
     page: int = Query(1, ge=1, description="Page number (starts at 1)"),
     size: int = Query(20, ge=1, le=100, description="Number of tickets per page (max 100)"),
     status_filter: TicketStatus  | None = Query(
@@ -125,7 +123,7 @@ async def list_my_tickets(
 )
 async def get_my_ticket(
     ticket_id: int = Path(ge=1, description="Ticket ID"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("student")),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -147,7 +145,7 @@ async def get_my_ticket(
 async def update_my_ticket(
     payload: TicketUpdateRequest,
     ticket_id: int = Path(ge=1, description="Ticket ID"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("student")),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -173,7 +171,7 @@ async def update_my_ticket(
 )
 async def delete_my_ticket(
     ticket_id: int = Path(ge=1, description="Ticket ID"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("student")),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -200,7 +198,7 @@ async def delete_my_ticket(
 )
 async def list_ticket_messages(
     ticket_id: int = Path(ge=1, description="Ticket ID"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("student")),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -223,7 +221,7 @@ async def list_ticket_messages(
 async def post_ticket_message(
     payload: MessageCreateRequest,
     ticket_id: int = Path(ge=1, description="Ticket ID"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("student")),
     db: AsyncSession = Depends(get_db),
 ):
     """
