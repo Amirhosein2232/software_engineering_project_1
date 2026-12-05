@@ -21,7 +21,7 @@ from src.shared.dependencies import require_roles
 
 router = APIRouter(prefix="/operator", tags=["OPERATOR"])
 
-Operator = Depends(require_roles("operator", "admin"))
+Operator = Depends(require_roles("operator"))
 
 
 @router.get(
@@ -172,18 +172,18 @@ async def assign_to_self(
     **Claim an unassigned ticket from your department queue.**
 
     On success:
-    - A new active `TicketAssignment` is created with `assigned_to = you`
+    - The ticket's `assigned_to` becomes `you` (the existing assignment
+      row is updated — this model has one row per ticket)
     - The ticket's status is set to `in_progress`
-    - The ticket's `assigned_to` field is populated
 
     **Rules:**
-    - The ticket must currently be **unassigned**. If another operator
-      already has it, you'll get `409 Conflict`.
-    - The ticket must be in a department you belong to.
+    - The ticket must currently be **unassigned** in your department's queue.
+    - The ticket must be in `registered` status.
 
     **Errors:**
     - `404 Not Found` — ticket doesn't exist or isn't in your department
-    - `409 Conflict` — ticket is already assigned to someone
+    - `409 Conflict` — ticket is already assigned, resolved, or not
+      in `registered` status
     """
     return await service.assign_to_self_service(
         db, ticket_id=ticket_id, user_id=user.id, note=payload.note
@@ -203,16 +203,18 @@ async def release_ticket(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    **Cancel the assignment and hand the ticket back to the student.**
+    **Cancel the assignment and hand the ticket back to the queue.**
 
     Use this when the ticket shouldn't have been claimed — wrong department,
     duplicate, student's mistake, etc.
 
     On success:
-    - The active assignment's `ended_at` is set to now
-    - The ticket's `assigned_to` becomes `null`
-    - The ticket's status becomes `registered` — **the student can now edit
+    - The ticket's `assigned_to` becomes `null` — other operators in the
+      department can claim it
+    - The ticket's status becomes `registered` — **the student can edit
       or delete the ticket again**
+    - The assignment row is **kept** (`ended_at` stays `null`; the ticket
+      remains in this department's queue)
     - A row is added to `ticket_status_history`
 
     **Rules:**
@@ -222,7 +224,7 @@ async def release_ticket(
     **Errors:**
     - `403 Forbidden` — ticket isn't assigned to you
     - `404 Not Found` — ticket doesn't exist or isn't in your department
-    - `400 Bad Request` — ticket is already resolved
+    - `409 Conflict` — ticket is already resolved
     """
     return await service.release_ticket_service(
         db, ticket_id=ticket_id, user_id=user.id, note=payload.note
@@ -247,21 +249,21 @@ async def resolve_ticket(
     This is the successful end of the workflow — the issue was handled.
 
     On success:
-    - The active assignment's `ended_at` is set to now
-    - The ticket's `assigned_to` becomes `null`
+    - The assignment's `ended_at` is set to now
     - The ticket's status becomes `resolved`
     - `closed_at` is set to now
+    - The `assigned_to` field **stays** — it records who resolved the
+      ticket (useful for history; visible via `assigned=me` filter)
     - A row is added to `ticket_status_history`
 
     **Rules:**
     - You can only resolve tickets **currently assigned to you**.
-    - The ticket must be in `in_progress` or `waiting_for_student` (you
-      cannot resolve a ticket that was never claimed).
+    - The ticket must be in `in_progress` or `waiting_for_student`.
 
     **Errors:**
     - `403 Forbidden` — ticket isn't assigned to you
     - `404 Not Found` — ticket doesn't exist or isn't in your department
-    - `400 Bad Request` — ticket is already resolved
+    - `409 Conflict` — ticket is already resolved
     """
     return await service.resolve_ticket_service(
         db, ticket_id=ticket_id, user_id=user.id, note=payload.note

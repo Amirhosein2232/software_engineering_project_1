@@ -1,10 +1,12 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    DateTime,
     ForeignKey,
     Index,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -15,11 +17,9 @@ from src.shared.base import Base
 class TicketAssignment(Base):
     __tablename__ = "ticket_assignments"
     __table_args__ = (
-        Index(
-            "unique_active_ticket_assignment",
+        UniqueConstraint(
             "ticket_id",
-            unique=True,
-            postgresql_where="ended_at IS NULL",
+            name="uq_ticket_assignment_ticket_id",
         ),
         Index("idx_assignments_department", "department_id"),
         Index("idx_assignments_assigned_to", "assigned_to"),
@@ -29,21 +29,25 @@ class TicketAssignment(Base):
     ticket_id: Mapped[int] = mapped_column(
         ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False
     )
-    department_id: Mapped[int | None] = mapped_column(
-        ForeignKey("departments.id", ondelete="CASCADE")
+    department_id: Mapped[int] = mapped_column(
+        ForeignKey("departments.id", ondelete="RESTRICT"), nullable=False
     )
     assigned_to: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL")
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     assigned_by: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL")
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    assigned_at: Mapped[datetime] = mapped_column(server_default=func.now())
-    ended_at: Mapped[datetime | None] = mapped_column()
+    assigned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     note: Mapped[str | None] = mapped_column(Text)
 
     ticket: Mapped["Ticket"] = relationship("Ticket")
-    department: Mapped["Department | None"] = relationship("Department")
+    department: Mapped["Department"] = relationship("Department")
 
 
 class TicketStatusHistory(Base):
@@ -61,7 +65,9 @@ class TicketStatusHistory(Base):
     )
     old_status: Mapped[str | None] = mapped_column(String(50))
     new_status: Mapped[str] = mapped_column(String(50), nullable=False)
-    changed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
     note: Mapped[str | None] = mapped_column(Text)
 
     ticket: Mapped["Ticket"] = relationship("Ticket")

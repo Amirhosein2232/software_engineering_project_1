@@ -1,6 +1,4 @@
-from datetime import datetime, timezone
-
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.admin.models import Category, Department, DepartmentMember
@@ -38,10 +36,66 @@ async def list_operator_department_ids(
     return list(result.scalars().all())
 
 
-async def get_department_by_id(
-    db: AsyncSession, department_id: int
-) -> Department | None:
-    return await db.get(Department, department_id)
+# ---------------------------------------------------------------------------
+# Assignments — read
+# ---------------------------------------------------------------------------
+
+async def get_assignment_by_ticket(
+    db: AsyncSession, ticket_id: int
+) -> TicketAssignment | None:
+    """
+    The ticket's assignment row, regardless of `ended_at`.
+
+    Use for reads and visibility checks — a resolved ticket's row still
+    exists (with `ended_at` set), and should be returned.
+    """
+    result = await db.execute(
+        select(TicketAssignment).where(TicketAssignment.ticket_id == ticket_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_active_assignment(
+    db: AsyncSession, ticket_id: int
+) -> TicketAssignment | None:
+    """
+    The ticket's assignment row ONLY if `ended_at IS NULL`.
+
+    Use for write paths that require an active assignment.
+    """
+    result = await db.execute(
+        select(TicketAssignment).where(
+            TicketAssignment.ticket_id == ticket_id,
+            TicketAssignment.ended_at.is_(None),
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+# ---------------------------------------------------------------------------
+# Tickets — read (single)
+# ---------------------------------------------------------------------------
+
+async def get_ticket_by_id(db: AsyncSession, ticket_id: int) -> Ticket | None:
+    return await db.get(Ticket, ticket_id)
+
+
+async def get_ticket_for_update(
+    db: AsyncSession, ticket_id: int
+) -> Ticket | None:
+    """
+    Lock the ticket row for the duration of the transaction.
+
+    Use in write services (assign, release, resolve, change-status) to
+    serialize concurrent mutations on the same ticket.
+    """
+    result = await db.execute(
+        select(Ticket)
+        .where(Ticket.id == ticket_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one_or_none()
 
 
 # ---------------------------------------------------------------------------
@@ -72,10 +126,20 @@ def _build_ticket_list_filters(
     if tracking_number is not None:
         conditions.append(Ticket.tracking_number == tracking_number)
 
+    # `ended_at` is only meaningful for "me" and "unassigned".
+    # For "all", we want every ticket in the department — including
+    # resolved ones whose assignment row has `ended_at` set.
     if assigned == "me":
+        # All assignments with my name — active OR resolved.
         conditions.append(TicketAssignment.assigned_to == user_id)
     elif assigned == "unassigned":
-        conditions.append(TicketAssignment.assigned_to.is_(None))
+        # Tickets waiting to be claimed. ended_at must be NULL so we don't
+        # include resolved tickets whose assignee was released (shouldn't
+        # happen given the workflow, but defensive).
+        conditions.append(
+            TicketAssignment.ended_at.is_(None),
+            TicketAssignment.assigned_to.is_(None),
+        )
 
     return conditions
 
@@ -105,7 +169,6 @@ async def count_tickets_in_departments(
         select(func.count(func.distinct(Ticket.id)))
         .select_from(Ticket)
         .join(TicketAssignment, TicketAssignment.ticket_id == Ticket.id)
-        .where(TicketAssignment.ended_at.is_(None))
     )
     for c in conditions:
         stmt = stmt.where(c)
@@ -140,7 +203,6 @@ async def list_tickets_in_departments(
     stmt = (
         select(Ticket)
         .join(TicketAssignment, TicketAssignment.ticket_id == Ticket.id)
-        .where(TicketAssignment.ended_at.is_(None))
         .order_by(Ticket.id.desc())
     )
     for c in conditions:
@@ -149,26 +211,6 @@ async def list_tickets_in_departments(
     stmt = stmt.offset(offset).limit(limit)
     result = await db.execute(stmt)
     return list(result.scalars().unique().all())
-
-
-# ---------------------------------------------------------------------------
-# Tickets — read (single)
-# ---------------------------------------------------------------------------
-
-async def get_ticket_by_id(db: AsyncSession, ticket_id: int) -> Ticket | None:
-    return await db.get(Ticket, ticket_id)
-
-
-async def get_active_assignment(
-    db: AsyncSession, ticket_id: int
-) -> TicketAssignment | None:
-    result = await db.execute(
-        select(TicketAssignment).where(
-            TicketAssignment.ticket_id == ticket_id,
-            TicketAssignment.ended_at.is_(None),
-        )
-    )
-    return result.scalar_one_or_none()
 
 
 # ---------------------------------------------------------------------------
@@ -193,71 +235,6 @@ async def list_categories_by_ids(
         select(Category).where(Category.id.in_(category_ids))
     )
     return list(result.scalars().all())
-
-
-async def list_departments_by_ids(
-    db: AsyncSession, department_ids: list[int]
-) -> list[Department]:
-    if not department_ids:
-        return []
-    result = await db.execute(
-        select(Department).where(Department.id.in_(department_ids))
-    )
-    return list(result.scalars().all())
-
-
-# ---------------------------------------------------------------------------
-# Tickets — assignment actions
-# ---------------------------------------------------------------------------
-
-async def create_assignment(
-    db: AsyncSession,
-    *,
-    ticket_id: int,
-    department_id: int | None,
-    assigned_to: int | None,
-    assigned_by: int | None,
-    note: str | None = None,
-) -> TicketAssignment:
-    assignment = TicketAssignment(
-        ticket_id=ticket_id,
-        department_id=department_id,
-        assigned_to=assigned_to,
-        assigned_by=assigned_by,
-        note=note,
-    )
-    db.add(assignment)
-    await db.flush()
-    return assignment
-
-
-async def end_assignment(
-    db: AsyncSession, assignment: TicketAssignment
-) -> None:
-    assignment.ended_at = datetime.now(timezone.utc)
-    await db.flush()
-
-
-async def delete_assignments_for_ticket(
-    db: AsyncSession, ticket_id: int
-) -> None:
-    await db.execute(
-        delete(TicketAssignment).where(TicketAssignment.ticket_id == ticket_id)
-    )
-
-
-# ---------------------------------------------------------------------------
-# Tickets — status update
-# ---------------------------------------------------------------------------
-
-async def update_ticket_status(
-    db: AsyncSession, ticket: Ticket, new_status: str
-) -> None:
-    ticket.status = new_status
-    if new_status == "resolved":
-        ticket.closed_at = datetime.now(timezone.utc)
-    elif new_status == "registered":
-        ticket.closed_at = None
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +273,7 @@ async def create_message(
 
 
 # ---------------------------------------------------------------------------
-# Status history (used for the history insert in transition_status)
+# Status history
 # ---------------------------------------------------------------------------
 
 async def insert_status_history(

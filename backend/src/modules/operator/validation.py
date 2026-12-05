@@ -58,7 +58,9 @@ class TicketOut(BaseModel):
     )
     assigned_to: Optional[_AssigneeSummary] = Field(
         None,
-        description="The operator currently handling the ticket. `null` means unassigned.",
+        description="The operator assigned to this ticket. "
+                "`null` means unassigned. For resolved tickets, this is the "
+                "operator who resolved it (historical — no longer active).",
     )
     department_id: Optional[int] = Field(
         None,
@@ -95,8 +97,10 @@ class AssignSelfRequest(BaseModel):
 
 class ReleaseRequest(BaseModel):
     """
-    Cancel the assignment and return the ticket to `registered`.
-    The student can edit/delete it again.
+    Release the ticket back to the department queue.
+
+    `assigned_to` is cleared so other operators in the department can claim
+    it. The assignment row itself stays (`ended_at` is not set).
     """
     note: Optional[str] = Field(
         None,

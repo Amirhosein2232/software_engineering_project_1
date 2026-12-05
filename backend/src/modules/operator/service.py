@@ -2,7 +2,6 @@ import math
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.operator import repository as repo
@@ -32,18 +31,20 @@ async def _assert_ticket_in_my_departments(
     ticket_id: int,
     user_id: int,
     department_ids: list[int] | None = None,
-) -> Ticket:
+) -> tuple[Ticket, TicketAssignment]:
     """
-    Load ticket + active assignment. 404 if ticket doesn't exist OR if it's
-    routed to a department the operator doesn't belong to.
+    Load ticket + its assignment row (regardless of ended_at). Raise 404 if:
+      - the ticket doesn't exist
+      - the ticket isn't routed to a department
+      - the department isn't one the operator belongs to
+    Returns the ticket and its assignment row.
     """
     ticket = await repo.get_ticket_by_id(db, ticket_id)
     if ticket is None:
         raise HTTPException(404, "Ticket not found")
 
-    assignment = await repo.get_active_assignment(db, ticket_id)
-    if assignment is None or assignment.department_id is None:
-        # No active assignment OR no department → invisible to operators
+    assignment = await repo.get_assignment_by_ticket(db, ticket_id)
+    if assignment is None:
         raise HTTPException(404, "Ticket not found")
 
     if department_ids is None:
@@ -52,7 +53,35 @@ async def _assert_ticket_in_my_departments(
     if assignment.department_id not in department_ids:
         raise HTTPException(404, "Ticket not found")
 
-    return ticket
+    return ticket, assignment
+
+
+async def _assert_ticket_in_my_departments_locked(
+    db: AsyncSession,
+    *,
+    ticket_id: int,
+    user_id: int,
+    department_ids: list[int] | None = None,
+) -> tuple[Ticket, TicketAssignment]:
+    """
+    Same as _assert_ticket_in_my_departments, but locks the ticket row first
+    to serialize concurrent mutations. Must be called inside a write service.
+    """
+    ticket = await repo.get_ticket_for_update(db, ticket_id)
+    if ticket is None:
+        raise HTTPException(404, "Ticket not found")
+
+    assignment = await repo.get_assignment_by_ticket(db, ticket_id)
+    if assignment is None:
+        raise HTTPException(404, "Ticket not found")
+
+    if department_ids is None:
+        department_ids = await _get_operator_department_ids(db, user_id)
+
+    if assignment.department_id not in department_ids:
+        raise HTTPException(404, "Ticket not found")
+
+    return ticket, assignment
 
 
 def _build_ticket_out(
@@ -95,8 +124,8 @@ def _build_ticket_out(
 async def _build_ticket_out_single(
     db: AsyncSession, ticket: Ticket
 ) -> TicketOut:
-    """Build TicketOut for a single ticket (used by detail and action endpoints)."""
-    assignment = await repo.get_active_assignment(db, ticket.id)
+    """Build TicketOut for a single ticket. Reads assignment regardless of ended_at."""
+    assignment = await repo.get_assignment_by_ticket(db, ticket.id)
 
     creator = (
         (await repo.list_users_by_ids(db, [ticket.creator_id]))[0]
@@ -154,16 +183,10 @@ async def list_department_tickets_service(
 ) -> TicketListOut:
     my_department_ids = await _get_operator_department_ids(db, user_id)
     if not my_department_ids:
-        # Operator belongs to no departments → empty list, not an error
-        return TicketListOut(
-            items=[], total=0, page=page, size=size, pages=0
-        )
+        return TicketListOut(items=[], total=0, page=page, size=size, pages=0)
 
-    if department_id is not None:
-        if department_id not in my_department_ids:
-            raise HTTPException(
-                403, "You are not a member of this department"
-            )
+    if department_id is not None and department_id not in my_department_ids:
+        raise HTTPException(403, "You are not a member of this department")
 
     offset = (page - 1) * size
 
@@ -190,12 +213,22 @@ async def list_department_tickets_service(
         tracking_number=tracking_number,
     )
 
-    # Batch lookups for N+1 avoidance
+    # Batch fetch assignments (one query, no N+1) — use get_assignment_by_ticket
+    # semantics (any ended_at), since resolved tickets must appear.
     assignments_by_ticket: dict[int, TicketAssignment] = {}
-    for t in tickets:
-        a = await repo.get_active_assignment(db, t.id)
-        if a is not None:
-            assignments_by_ticket[t.id] = a
+    if tickets:
+        # We can reuse list_users_by_ids / a small helper — but simplest:
+        # loop is avoided by fetching assignments with one query.
+        # We'll add a repo helper below; for now use a direct execute.
+        from sqlalchemy import select
+        from src.modules.operator.models import TicketAssignment as TA
+
+        ticket_ids = [t.id for t in tickets]
+        result = await db.execute(
+            select(TA).where(TA.ticket_id.in_(ticket_ids))
+        )
+        for a in result.scalars().all():
+            assignments_by_ticket[a.ticket_id] = a
 
     user_ids: set[int] = set()
     category_ids: set[int] = set()
@@ -248,14 +281,14 @@ async def list_department_tickets_service(
 async def get_ticket_service(
     db: AsyncSession, *, ticket_id: int, user_id: int
 ) -> TicketOut:
-    ticket = await _assert_ticket_in_my_departments(
+    ticket, _ = await _assert_ticket_in_my_departments(
         db, ticket_id=ticket_id, user_id=user_id
     )
     return await _build_ticket_out_single(db, ticket)
 
 
 # ---------------------------------------------------------------------------
-# TICKETS — assignment actions
+# TICKETS — assignment actions (all write paths lock the ticket first)
 # ---------------------------------------------------------------------------
 
 async def assign_to_self_service(
@@ -265,46 +298,38 @@ async def assign_to_self_service(
     user_id: int,
     note: str | None = None,
 ) -> TicketOut:
-    ticket = await _assert_ticket_in_my_departments(
+    ticket, assignment = await _assert_ticket_in_my_departments_locked(
         db, ticket_id=ticket_id, user_id=user_id
     )
 
-    current = await repo.get_active_assignment(db, ticket_id)
-    if current is not None and current.assigned_to is not None:
+    # Must be active (ended_at IS NULL) and unassigned and status=registered
+    if assignment.ended_at is not None:
+        raise HTTPException(409, "Ticket has been resolved; cannot claim it")
+    if assignment.assigned_to is not None:
         raise HTTPException(409, "Ticket is already assigned to someone")
-
-    try:
-        # End any orphan assignment (assigned_to NULL but still active) first
-        if current is not None:
-            await repo.end_assignment(db, current)
-
-        await repo.create_assignment(
-            db,
-            ticket_id=ticket_id,
-            department_id=current.department_id if current else None,
-            assigned_to=user_id,
-            assigned_by=user_id,
-            note=note,
-        )
-
-        await repo.insert_status_history(
-            db,
-            ticket_id=ticket_id,
-            changed_by=user_id,
-            old_status=ticket.status,
-            new_status="in_progress",
-            note=note or "Claimed by operator",
-        )
-        ticket.status = "in_progress"
-        ticket.closed_at = None
-
-        await db.commit()
-    except IntegrityError:
-        await db.rollback()
+    if ticket.status != "registered":
         raise HTTPException(
-            409, "Ticket was claimed by another operator just now"
+            409,
+            f"Cannot claim ticket: it is in status '{ticket.status}', expected 'registered'",
         )
 
+    assignment.assigned_to = user_id
+    assignment.assigned_by = user_id
+    if note:
+        assignment.note = note
+
+    ticket.status = "in_progress"
+    ticket.closed_at = None
+
+    await repo.insert_status_history(
+        db,
+        ticket_id=ticket_id,
+        changed_by=user_id,
+        old_status="registered",
+        new_status="in_progress",
+        note=note or "Claimed by operator",
+    )
+    await db.commit()
     return await _build_ticket_out_single(db, ticket)
 
 
@@ -315,19 +340,25 @@ async def release_ticket_service(
     user_id: int,
     note: str | None = None,
 ) -> TicketOut:
-    ticket = await _assert_ticket_in_my_departments(
+    ticket, assignment = await _assert_ticket_in_my_departments_locked(
         db, ticket_id=ticket_id, user_id=user_id
     )
 
-    assignment = await repo.get_active_assignment(db, ticket_id)
-    if assignment is None or assignment.assigned_to != user_id:
+    if assignment.ended_at is not None:
+        raise HTTPException(409, "Ticket is resolved; nothing to release")
+    if assignment.assigned_to != user_id:
         raise HTTPException(403, "Ticket is not assigned to you")
-
     if ticket.status == "resolved":
-        raise HTTPException(400, "Cannot release a resolved ticket")
+        raise HTTPException(409, "Cannot release a resolved ticket")
 
     old_status = ticket.status
-    await repo.end_assignment(db, assignment)
+    assignment.assigned_to = None
+    assignment.assigned_by = None
+    if note:
+        assignment.note = note
+
+    ticket.status = "registered"
+    ticket.closed_at = None
 
     await repo.insert_status_history(
         db,
@@ -337,51 +368,6 @@ async def release_ticket_service(
         new_status="registered",
         note=note or "Released back to queue by operator",
     )
-    ticket.status = "registered"
-    ticket.closed_at = None
-
-    await db.commit()
-    return await _build_ticket_out_single(db, ticket)
-
-
-async def resolve_ticket_service(
-    db: AsyncSession,
-    *,
-    ticket_id: int,
-    user_id: int,
-    note: str | None = None,
-) -> TicketOut:
-    ticket = await _assert_ticket_in_my_departments(
-        db, ticket_id=ticket_id, user_id=user_id
-    )
-
-    assignment = await repo.get_active_assignment(db, ticket_id)
-    if assignment is None or assignment.assigned_to != user_id:
-        raise HTTPException(403, "Ticket is not assigned to you")
-
-    if ticket.status == "resolved":
-        raise HTTPException(400, "Ticket is already resolved")
-
-    if ticket.status not in ("in_progress", "waiting_for_student"):
-        raise HTTPException(
-            400,
-            "Cannot resolve a ticket that isn't in progress or waiting for student",
-        )
-
-    old_status = ticket.status
-    await repo.end_assignment(db, assignment)
-
-    await repo.insert_status_history(
-        db,
-        ticket_id=ticket_id,
-        changed_by=user_id,
-        old_status=old_status,
-        new_status="resolved",
-        note=note or "Resolved by operator",
-    )
-    ticket.status = "resolved"
-    ticket.closed_at = datetime.now(timezone.utc)
-
     await db.commit()
     return await _build_ticket_out_single(db, ticket)
 
@@ -393,25 +379,27 @@ async def change_ticket_status_service(
     user_id: int,
     new_status: str,
 ) -> TicketOut:
-    ticket = await _assert_ticket_in_my_departments(
+    ticket, assignment = await _assert_ticket_in_my_departments_locked(
         db, ticket_id=ticket_id, user_id=user_id
     )
 
-    assignment = await repo.get_active_assignment(db, ticket_id)
-    if assignment is None or assignment.assigned_to != user_id:
+    if assignment.ended_at is not None:
+        raise HTTPException(409, "Ticket is resolved; status cannot change")
+    if assignment.assigned_to != user_id:
         raise HTTPException(403, "Ticket is not assigned to you")
 
-    ALLOWED_TRANSITIONS = {
+    ALLOWED = {
         "in_progress": {"waiting_for_student"},
         "waiting_for_student": {"in_progress"},
     }
-    if new_status not in ALLOWED_TRANSITIONS.get(ticket.status, set()):
+    if new_status not in ALLOWED.get(ticket.status, set()):
         raise HTTPException(
-            400,
-            f"Invalid transition: {ticket.status} → {new_status}",
+            400, f"Invalid transition: {ticket.status} → {new_status}"
         )
 
     old_status = ticket.status
+    ticket.status = new_status
+
     await repo.insert_status_history(
         db,
         ticket_id=ticket_id,
@@ -420,8 +408,47 @@ async def change_ticket_status_service(
         new_status=new_status,
         note=None,
     )
-    ticket.status = new_status
+    await db.commit()
+    return await _build_ticket_out_single(db, ticket)
 
+
+async def resolve_ticket_service(
+    db: AsyncSession,
+    *,
+    ticket_id: int,
+    user_id: int,
+    note: str | None = None,
+) -> TicketOut:
+    ticket, assignment = await _assert_ticket_in_my_departments_locked(
+        db, ticket_id=ticket_id, user_id=user_id
+    )
+
+    if assignment.ended_at is not None:
+        raise HTTPException(409, "Ticket is already resolved")
+    if assignment.assigned_to != user_id:
+        raise HTTPException(403, "Ticket is not assigned to you")
+    if ticket.status not in ("in_progress", "waiting_for_student"):
+        raise HTTPException(
+            409,
+            f"Cannot resolve a ticket in status '{ticket.status}'",
+        )
+
+    now = datetime.now(timezone.utc)
+    old_status = ticket.status
+
+    assignment.ended_at = now
+    # assigned_to stays as-is — history preserved (who resolved it)
+    ticket.status = "resolved"
+    ticket.closed_at = now
+
+    await repo.insert_status_history(
+        db,
+        ticket_id=ticket_id,
+        changed_by=user_id,
+        old_status=old_status,
+        new_status="resolved",
+        note=note or "Resolved by operator",
+    )
     await db.commit()
     return await _build_ticket_out_single(db, ticket)
 
@@ -433,12 +460,12 @@ async def change_ticket_status_service(
 async def list_messages_service(
     db: AsyncSession, *, ticket_id: int, user_id: int
 ) -> list[MessageOut]:
+    # Visibility check — resolved tickets still accessible via get_assignment_by_ticket
     await _assert_ticket_in_my_departments(
         db, ticket_id=ticket_id, user_id=user_id
     )
 
     messages = await repo.list_all_messages(db, ticket_id)
-
     return [
         MessageOut(
             id=m.id,
@@ -460,16 +487,16 @@ async def post_message_service(
     body: str,
     is_internal: bool,
 ) -> MessageOut:
-    ticket = await _assert_ticket_in_my_departments(
+    ticket, assignment = await _assert_ticket_in_my_departments_locked(
         db, ticket_id=ticket_id, user_id=user_id
     )
 
-    assignment = await repo.get_active_assignment(db, ticket_id)
-    if assignment is None or assignment.assigned_to != user_id:
+    if assignment.ended_at is not None:
+        raise HTTPException(409, "Ticket is resolved; cannot post messages")
+    if assignment.assigned_to != user_id:
         raise HTTPException(403, "Ticket is not assigned to you")
-
     if ticket.status == "resolved":
-        raise HTTPException(400, "Ticket is resolved; cannot post new messages")
+        raise HTTPException(409, "Ticket is resolved; cannot post messages")
 
     message = await repo.create_message(
         db,
@@ -478,6 +505,7 @@ async def post_message_service(
         body=body,
         is_internal=is_internal,
     )
+    ticket.updated_at = datetime.now(timezone.utc)
     await db.commit()
 
     return MessageOut(
