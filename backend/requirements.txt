@@ -26,6 +26,6 @@ redis==5.2.1
 
 # --- testing ---
 pytest
-pytest-asyncio
+pytest-asyncio>=0.24.0
 httpx
 asgi-lifespan

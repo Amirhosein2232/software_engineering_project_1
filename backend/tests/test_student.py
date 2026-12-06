@@ -63,12 +63,12 @@ async def test_student_cannot_read_internal_notes(
     client, student, operator, routed_ticket
 ):
     await client.post(
-        f"/operator/tickets/{routed_ticket['id']}/assign",
+        f"/api/operator/tickets/{routed_ticket['id']}/assign",
         json={},
         headers=_auth(operator["token"]),
     )
     r = await client.post(
-        f"/operator/tickets/{routed_ticket['id']}/messages",
+        f"/api/operator/tickets/{routed_ticket['id']}/messages",
         json={"body": "internal: user is a known spammer", "is_internal": True},
         headers=_auth(operator["token"]),
     )

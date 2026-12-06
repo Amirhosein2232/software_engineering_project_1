@@ -6,7 +6,7 @@ from tests.conftest import _auth
 
 @pytest.mark.asyncio
 async def test_student_cannot_use_operator_endpoints(client, student):
-    r = await client.get("/operator/tickets", headers=_auth(student["token"]))
+    r = await client.get("/api/operator/tickets", headers=_auth(student["token"]))
     assert r.status_code == 403
 
 

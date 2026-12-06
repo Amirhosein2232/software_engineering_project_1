@@ -19,7 +19,7 @@ from src.modules.operator.validation import (
 from src.shared.database import get_db
 from src.shared.dependencies import require_roles
 
-router = APIRouter(prefix="/operator")
+router = APIRouter(prefix="/api/operator")
 
 Operator = Depends(require_roles("operator"))
 

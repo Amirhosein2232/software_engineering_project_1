@@ -7,7 +7,7 @@ from tests.conftest import _auth
 
 @pytest.mark.asyncio
 async def test_operator_sees_department_queue(client, operator, routed_ticket):
-    r = await client.get("/operator/tickets", headers=_auth(operator["token"]))
+    r = await client.get("/api/operator/tickets", headers=_auth(operator["token"]))
     assert r.status_code == 200, r.text
     ids = [t["id"] for t in r.json()["items"]]
     assert routed_ticket["id"] in ids
@@ -16,7 +16,7 @@ async def test_operator_sees_department_queue(client, operator, routed_ticket):
 @pytest.mark.asyncio
 async def test_operator_can_claim_and_reply(client, operator, routed_ticket, student):
     r = await client.post(
-        f"/operator/tickets/{routed_ticket['id']}/assign",
+        f"/api/operator/tickets/{routed_ticket['id']}/assign",
         json={},
         headers=_auth(operator["token"]),
     )
@@ -25,7 +25,7 @@ async def test_operator_can_claim_and_reply(client, operator, routed_ticket, stu
     assert r.json()["status"] == "in_progress"
 
     r = await client.post(
-        f"/operator/tickets/{routed_ticket['id']}/messages",
+        f"/api/operator/tickets/{routed_ticket['id']}/messages",
         json={"body": "We are looking into it.", "is_internal": False},
         headers=_auth(operator["token"]),
     )
@@ -42,12 +42,12 @@ async def test_operator_can_claim_and_reply(client, operator, routed_ticket, stu
 @pytest.mark.asyncio
 async def test_operator_can_change_status(client, operator, routed_ticket):
     await client.post(
-        f"/operator/tickets/{routed_ticket['id']}/assign",
+        f"/api/operator/tickets/{routed_ticket['id']}/assign",
         json={},
         headers=_auth(operator["token"]),
     )
     r = await client.patch(
-        f"/operator/tickets/{routed_ticket['id']}/status",
+        f"/api/operator/tickets/{routed_ticket['id']}/status",
         json={"new_status": "waiting_for_student"},
         headers=_auth(operator["token"]),
     )
@@ -59,7 +59,7 @@ async def test_operator_can_change_status(client, operator, routed_ticket):
 async def test_race_condition_only_one_operator_wins(client, operator, routed_ticket):
     async def claim():
         return await client.post(
-            f"/operator/tickets/{routed_ticket['id']}/assign",
+            f"/api/operator/tickets/{routed_ticket['id']}/assign",
             json={},
             headers=_auth(operator["token"]),
         )
@@ -73,12 +73,12 @@ async def test_race_condition_only_one_operator_wins(client, operator, routed_ti
 @pytest.mark.asyncio
 async def test_resolved_ticket_rejects_new_messages(client, operator, routed_ticket):
     await client.post(
-        f"/operator/tickets/{routed_ticket['id']}/assign",
+        f"/api/operator/tickets/{routed_ticket['id']}/assign",
         json={},
         headers=_auth(operator["token"]),
     )
     r = await client.post(
-        f"/operator/tickets/{routed_ticket['id']}/resolve",
+        f"/api/operator/tickets/{routed_ticket['id']}/resolve",
         json={},
         headers=_auth(operator["token"]),
     )
@@ -86,7 +86,7 @@ async def test_resolved_ticket_rejects_new_messages(client, operator, routed_tic
     assert r.json()["status"] == "resolved"
 
     r = await client.post(
-        f"/operator/tickets/{routed_ticket['id']}/messages",
+        f"/api/operator/tickets/{routed_ticket['id']}/messages",
         json={"body": "late reply", "is_internal": False},
         headers=_auth(operator["token"]),
     )
