@@ -24,7 +24,7 @@ def _auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture
 async def engine():
     eng = create_async_engine(TEST_DATABASE_URL, future=True)
     async with eng.begin() as conn:
@@ -77,11 +77,20 @@ async def _register_and_login(
     from src.modules.auth.service import _otp_key
     from src.shared.redis_client import redis_client
 
-    await client.post(
+    # Clear any leftover OTP/cooldown for this email from a previous test
+    await redis_client.delete(
+        _otp_key("signup", "email", email),
+        f"otp:cooldown:signup:email:{email}",
+    )
+
+    resp = await client.post(
         "/api/auth/request_otp/signup/email",
         json={"email": email},
     )
+    assert resp.status_code == 200, f"OTP request failed: {resp.status_code} {resp.text}"
+
     otp = await redis_client.get(_otp_key("signup", "email", email))
+    assert otp, "OTP was not stored in Redis"
 
     r = await client.post(
         "/api/auth/sign_up/email",
@@ -132,28 +141,28 @@ async def _register_and_login(
 @pytest_asyncio.fixture
 async def student(client, db_session):
     return await _register_and_login(
-        client, db_session, "student_one", "student1@test.local"
+        client, db_session, "student_one", "student1@example.com"
     )
 
 
 @pytest_asyncio.fixture
 async def student2(client, db_session):
     return await _register_and_login(
-        client, db_session, "student_two", "student2@test.local"
+        client, db_session, "student_two", "student2@example.com"
     )
 
 
 @pytest_asyncio.fixture
 async def operator(client, db_session):
     return await _register_and_login(
-        client, db_session, "operator_one", "operator1@test.local", role_name="operator"
+        client, db_session, "operator_one", "operator1@example.com", role_name="operator"
     )
 
 
 @pytest_asyncio.fixture
 async def admin(client, db_session):
     return await _register_and_login(
-        client, db_session, "admin_one", "admin1@test.local", role_name="admin"
+        client, db_session, "admin_one", "admin1@example.com", role_name="admin"
     )
 
 

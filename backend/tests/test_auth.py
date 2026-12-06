@@ -9,8 +9,15 @@ async def test_signup_and_login(client):
     from src.modules.auth.service import _otp_key
     from src.shared.redis_client import redis_client
 
-    email = "ali_test@test.local"
-    await client.post("/api/auth/request_otp/signup/email", json={"email": email})
+    email = "ali_test@example.com"
+    await redis_client.delete(
+        _otp_key("signup", "email", email),
+        f"otp:cooldown:signup:email:{email}",
+    )
+
+    resp = await client.post("/api/auth/request_otp/signup/email", json={"email": email})
+    assert resp.status_code == 200, f"OTP request failed: {resp.status_code} {resp.text}"
+
     otp = await redis_client.get(_otp_key("signup", "email", email))
     assert otp, "OTP was not stored in Redis"
 
@@ -61,7 +68,12 @@ async def test_duplicate_username_rejected(client, student):
     from src.modules.auth.service import _otp_key
     from src.shared.redis_client import redis_client
 
-    email = "other@test.local"
+    email = "other@example.com"
+    await redis_client.delete(
+        _otp_key("signup", "email", email),
+        f"otp:cooldown:signup:email:{email}",
+    )
+
     await client.post("/api/auth/request_otp/signup/email", json={"email": email})
     otp = await redis_client.get(_otp_key("signup", "email", email))
 
