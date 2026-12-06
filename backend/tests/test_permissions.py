@@ -1,4 +1,4 @@
-"""Authorization matrix: each role must be blocked from the others' areas."""
+"""Authorization matrix: each role blocked from the others' areas."""
 
 import pytest
 from tests.conftest import _auth
@@ -26,17 +26,17 @@ async def test_operator_cannot_manage_users(client, operator):
 async def test_operator_cannot_create_department(client, operator):
     r = await client.post(
         "/admin/departments",
-        json={"name": "Hacked Dept", "description": "nope"},
+        json={"name": "Hacked Dept"},
         headers=_auth(operator["token"]),
     )
     assert r.status_code == 403
 
 
 @pytest.mark.asyncio
-async def test_operator_cannot_change_roles(client, operator, student):
+async def test_operator_cannot_change_user_roles(client, operator, student):
     r = await client.patch(
         f"/admin/users/{student['id']}",
-        json={"role": "admin"},
+        json={"role_id": 3},
         headers=_auth(operator["token"]),
     )
     assert r.status_code == 403

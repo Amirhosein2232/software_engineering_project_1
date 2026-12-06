@@ -1,35 +1,46 @@
-"""Auth: register / login / refresh / bad credentials."""
+"""Auth: signup + login + refresh + bad credentials."""
 
 import pytest
 from tests.conftest import _auth
 
 
 @pytest.mark.asyncio
-async def test_register_and_login(client):
-    payload = {
-        "username": "ali_test",
-        "email": "ali_test@test.local",
-        "password": "StrongPass1234",
-        "full_name": "Ali Test",
-    }
-    r = await client.post("/auth/register", json=payload)
+async def test_signup_and_login(client):
+    # Signup requires OTP — fetch it from Redis the same way conftest does
+    from src.modules.auth.service import _otp_key
+    from src.shared.redis_client import redis_client
+
+    email = "ali_test@test.local"
+    await client.post("/auth/request_otp/signup/email", json={"email": email})
+    otp = await redis_client.get(_otp_key("signup", "email", email))
+    assert otp, "OTP was not stored in Redis"
+
+    r = await client.post(
+        "/auth/sign_up/email",
+        json={
+            "username": "ali_test",
+            "email": email,
+            "password": "StrongPass1234",
+            "otp_code": otp,
+            "full_name": "Ali Test",
+        },
+    )
     assert r.status_code in (200, 201), r.text
+    assert "access_token" in r.json()
 
     r = await client.post(
         "/auth/login",
-        data={"username": payload["username"], "password": payload["password"]},
+        json={"username": "ali_test", "password": "StrongPass1234"},
     )
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert "access_token" in body
-    assert body.get("token_type", "bearer").lower() == "bearer"
+    assert "access_token" in r.json()
 
 
 @pytest.mark.asyncio
 async def test_login_wrong_password(client, student):
     r = await client.post(
         "/auth/login",
-        data={"username": student["username"], "password": "totally-wrong"},
+        json={"username": student["username"], "password": "wrong-pass"},
     )
     assert r.status_code == 401
 
@@ -48,13 +59,20 @@ async def test_protected_route_with_garbage_token(client):
 
 @pytest.mark.asyncio
 async def test_duplicate_username_rejected(client, student):
+    from src.modules.auth.service import _otp_key
+    from src.shared.redis_client import redis_client
+
+    email = "other@test.local"
+    await client.post("/auth/request_otp/signup/email", json={"email": email})
+    otp = await redis_client.get(_otp_key("signup", "email", email))
+
     r = await client.post(
-        "/auth/register",
+        "/auth/sign_up/email",
         json={
-            "username": student["username"],
-            "email": "other@test.local",
+            "username": student["username"],   # duplicate
+            "email": email,
             "password": "StrongPass1234",
-            "full_name": "Dup",
+            "otp_code": otp,
         },
     )
     assert r.status_code in (400, 409)
@@ -62,14 +80,16 @@ async def test_duplicate_username_rejected(client, student):
 
 @pytest.mark.asyncio
 async def test_refresh_token_flow(client, student):
+    """Login sets the refresh cookie; calling /auth/refresh-token rotates it."""
     r = await client.post(
         "/auth/login",
-        data={"username": student["username"], "password": student["password"]},
+        json={"username": student["username"], "password": student["password"]},
     )
-    refresh = r.json().get("refresh_token")
-    if not refresh:
-        pytest.skip("refresh token not returned by /auth/login")
+    assert r.status_code == 200
+    assert "access_token" in r.json()
+    assert "refresh_token" in r.cookies
 
-    r = await client.post("/auth/refresh", json={"refresh_token": refresh})
+    r = await client.post("/auth/refresh-token")
     assert r.status_code == 200, r.text
     assert "access_token" in r.json()
+    assert "refresh_token" in r.cookies
