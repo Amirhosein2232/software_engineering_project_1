@@ -9,7 +9,6 @@ from src.api_gateway import app
 from src.shared.database import get_db
 from src.shared.base import Base
 
-# Register all models so Base.metadata is complete before create_all
 from src.modules.auth import models as auth_models            # noqa: F401
 from src.modules.student import models as student_models      # noqa: F401
 from src.modules.operator import models as operator_models    # noqa: F401
@@ -31,7 +30,6 @@ async def engine():
     async with eng.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
-    # Seed roles once — the app assumes 'student'/'operator'/'admin' exist
     async with eng.begin() as conn:
         await conn.execute(text("""
             INSERT INTO roles (name, description) VALUES
@@ -76,24 +74,17 @@ async def _register_and_login(
     password: str = "StrongPass1234",
     role_name: str | None = None,
 ) -> dict:
-    """
-    Register via /auth/sign_up/email, optionally promote role via DB,
-    then log in. Uses OTP directly from the service layer to bypass
-    Redis in tests.
-    """
-    # 1. Request OTP (the service stores it in Redis keyed by email)
     from src.modules.auth.service import _otp_key
     from src.shared.redis_client import redis_client
 
     await client.post(
-        "/auth/request_otp/signup/email",
+        "/api/auth/request_otp/signup/email",
         json={"email": email},
     )
     otp = await redis_client.get(_otp_key("signup", "email", email))
 
-    # 2. Complete signup
     r = await client.post(
-        "/auth/sign_up/email",
+        "/api/auth/sign_up/email",
         json={
             "username": username,
             "email": email,
@@ -105,7 +96,6 @@ async def _register_and_login(
     assert r.status_code in (200, 201), f"signup failed: {r.status_code} {r.text}"
     access_token = r.json()["access_token"]
 
-    # 3. Promote role if needed (DB-level, then re-login for new JWT)
     if role_name:
         await db_session.execute(
             text("""
@@ -118,13 +108,12 @@ async def _register_and_login(
         await db_session.flush()
 
         r = await client.post(
-            "/auth/login",
+            "/api/auth/login",
             json={"username": username, "password": password},
         )
         assert r.status_code == 200, f"login after role change failed: {r.text}"
         access_token = r.json()["access_token"]
 
-    # 4. Fetch user id for tests
     row = await db_session.execute(
         text("SELECT id FROM users WHERE username = :username"),
         {"username": username},
@@ -139,8 +128,6 @@ async def _register_and_login(
         "token": access_token,
     }
 
-
-# ---------------------------------------------------------------- fixtures
 
 @pytest_asyncio.fixture
 async def student(client, db_session):
@@ -172,7 +159,6 @@ async def admin(client, db_session):
 
 @pytest_asyncio.fixture
 async def category(db_session):
-    """A category the student can attach tickets to."""
     from src.modules.admin.models import Category
     cat = Category(name="General", description="General issues")
     db_session.add(cat)
@@ -191,13 +177,8 @@ async def department(db_session):
 
 @pytest_asyncio.fixture
 async def routed_ticket(client, student, category, db_session, department, operator):
-    """
-    A ticket that's been created by a student AND routed to a department
-    the operator belongs to. Needed for operator tests.
-    """
-    # 1. Student creates the ticket
     res = await client.post(
-        "/student/tickets",
+        "/api/student/tickets",
         json={
             "title": "Test Ticket",
             "description": "Sample issue description that is long enough.",
@@ -208,12 +189,10 @@ async def routed_ticket(client, student, category, db_session, department, opera
     assert res.status_code in (200, 201), res.text
     ticket = res.json()
 
-    # 2. Add operator to the department (via DB, admin endpoint is the prod path)
     from src.modules.admin.models import DepartmentMember
     db_session.add(DepartmentMember(department_id=department["id"], user_id=operator["id"]))
     await db_session.flush()
 
-    # 3. Route ticket to the department (via DB; admin endpoint could also be used)
     from src.modules.operator.models import TicketAssignment
     db_session.add(TicketAssignment(
         ticket_id=ticket["id"],

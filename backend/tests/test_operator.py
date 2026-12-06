@@ -15,7 +15,6 @@ async def test_operator_sees_department_queue(client, operator, routed_ticket):
 
 @pytest.mark.asyncio
 async def test_operator_can_claim_and_reply(client, operator, routed_ticket, student):
-    # Claim
     r = await client.post(
         f"/operator/tickets/{routed_ticket['id']}/assign",
         json={},
@@ -25,7 +24,6 @@ async def test_operator_can_claim_and_reply(client, operator, routed_ticket, stu
     assert r.json()["assigned_to"]["id"] == operator["id"]
     assert r.json()["status"] == "in_progress"
 
-    # Post public reply
     r = await client.post(
         f"/operator/tickets/{routed_ticket['id']}/messages",
         json={"body": "We are looking into it.", "is_internal": False},
@@ -33,9 +31,8 @@ async def test_operator_can_claim_and_reply(client, operator, routed_ticket, stu
     )
     assert r.status_code in (200, 201), r.text
 
-    # Student sees it
     r = await client.get(
-        f"/student/tickets/{routed_ticket['id']}/messages",
+        f"/api/student/tickets/{routed_ticket['id']}/messages",
         headers=_auth(student["token"]),
     )
     assert r.status_code == 200
@@ -44,7 +41,6 @@ async def test_operator_can_claim_and_reply(client, operator, routed_ticket, stu
 
 @pytest.mark.asyncio
 async def test_operator_can_change_status(client, operator, routed_ticket):
-    # Must claim first
     await client.post(
         f"/operator/tickets/{routed_ticket['id']}/assign",
         json={},
@@ -60,10 +56,7 @@ async def test_operator_can_change_status(client, operator, routed_ticket):
 
 
 @pytest.mark.asyncio
-async def test_race_condition_only_one_operator_wins(
-    client, operator, routed_ticket
-):
-    """Two concurrent claims — exactly one 2xx, one 409."""
+async def test_race_condition_only_one_operator_wins(client, operator, routed_ticket):
     async def claim():
         return await client.post(
             f"/operator/tickets/{routed_ticket['id']}/assign",
@@ -79,7 +72,6 @@ async def test_race_condition_only_one_operator_wins(
 
 @pytest.mark.asyncio
 async def test_resolved_ticket_rejects_new_messages(client, operator, routed_ticket):
-    # Claim + resolve
     await client.post(
         f"/operator/tickets/{routed_ticket['id']}/assign",
         json={},

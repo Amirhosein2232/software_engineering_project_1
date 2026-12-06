@@ -7,7 +7,7 @@ from tests.conftest import _auth
 @pytest.mark.asyncio
 async def test_student_can_create_ticket(client, student, category):
     r = await client.post(
-        "/student/tickets",
+        "/api/student/tickets",
         json={
             "title": "Cannot login to portal",
             "description": "Password reset fails from the mobile app too.",
@@ -16,16 +16,14 @@ async def test_student_can_create_ticket(client, student, category):
         headers=_auth(student["token"]),
     )
     assert r.status_code in (200, 201), r.text
-    body = r.json()
-    assert body["title"] == "Cannot login to portal"
-    assert body["status"] == "registered"
+    assert r.json()["title"] == "Cannot login to portal"
+    assert r.json()["status"] == "registered"
 
 
 @pytest.mark.asyncio
 async def test_student_sees_only_own_tickets(client, student, student2, category):
-    # student2 creates their own ticket
     r = await client.post(
-        "/student/tickets",
+        "/api/student/tickets",
         json={
             "title": "student2's ticket",
             "description": "A different issue entirely.",
@@ -35,8 +33,7 @@ async def test_student_sees_only_own_tickets(client, student, student2, category
     )
     student2_ticket = r.json()
 
-    # student1 lists — must not see student2's ticket
-    r = await client.get("/student/tickets", headers=_auth(student["token"]))
+    r = await client.get("/api/student/tickets", headers=_auth(student["token"]))
     ids = [t["id"] for t in r.json()["items"]]
     assert student2_ticket["id"] not in ids
 
@@ -44,7 +41,7 @@ async def test_student_sees_only_own_tickets(client, student, student2, category
 @pytest.mark.asyncio
 async def test_student_cannot_read_foreign_ticket(client, student, student2, category):
     r = await client.post(
-        "/student/tickets",
+        "/api/student/tickets",
         json={
             "title": "Private",
             "description": "Only for the creator to see.",
@@ -55,7 +52,7 @@ async def test_student_cannot_read_foreign_ticket(client, student, student2, cat
     foreign = r.json()
 
     r = await client.get(
-        f"/student/tickets/{foreign['id']}",
+        f"/api/student/tickets/{foreign['id']}",
         headers=_auth(student["token"]),
     )
     assert r.status_code == 404
@@ -65,7 +62,6 @@ async def test_student_cannot_read_foreign_ticket(client, student, student2, cat
 async def test_student_cannot_read_internal_notes(
     client, student, operator, routed_ticket
 ):
-    # Operator claims the ticket and posts an internal note
     await client.post(
         f"/operator/tickets/{routed_ticket['id']}/assign",
         json={},
@@ -78,9 +74,8 @@ async def test_student_cannot_read_internal_notes(
     )
     assert r.status_code in (200, 201), r.text
 
-    # Student must never see it
     r = await client.get(
-        f"/student/tickets/{routed_ticket['id']}/messages",
+        f"/api/student/tickets/{routed_ticket['id']}/messages",
         headers=_auth(student["token"]),
     )
     assert r.status_code == 200
@@ -89,11 +84,9 @@ async def test_student_cannot_read_internal_notes(
 
 
 @pytest.mark.asyncio
-async def test_student_can_edit_own_ticket_before_pickup(
-    client, student, category
-):
+async def test_student_can_edit_own_ticket_before_pickup(client, student, category):
     r = await client.post(
-        "/student/tickets",
+        "/api/student/tickets",
         json={
             "title": "Original",
             "description": "Original description here.",
@@ -104,7 +97,7 @@ async def test_student_can_edit_own_ticket_before_pickup(
     ticket_id = r.json()["id"]
 
     r = await client.patch(
-        f"/student/tickets/{ticket_id}",
+        f"/api/student/tickets/{ticket_id}",
         json={"title": "Updated"},
         headers=_auth(student["token"]),
     )
@@ -115,7 +108,7 @@ async def test_student_can_edit_own_ticket_before_pickup(
 @pytest.mark.asyncio
 async def test_student_cannot_edit_foreign_ticket(client, student, student2, category):
     r = await client.post(
-        "/student/tickets",
+        "/api/student/tickets",
         json={
             "title": "student2's",
             "description": "Private description here.",
@@ -126,7 +119,7 @@ async def test_student_cannot_edit_foreign_ticket(client, student, student2, cat
     foreign_id = r.json()["id"]
 
     r = await client.patch(
-        f"/student/tickets/{foreign_id}",
+        f"/api/student/tickets/{foreign_id}",
         json={"title": "hacked"},
         headers=_auth(student["token"]),
     )
