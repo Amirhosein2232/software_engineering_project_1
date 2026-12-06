@@ -32,13 +32,6 @@ async def _assert_ticket_in_my_departments(
     user_id: int,
     department_ids: list[int] | None = None,
 ) -> tuple[Ticket, TicketAssignment]:
-    """
-    Load ticket + its assignment row (regardless of ended_at). Raise 404 if:
-      - the ticket doesn't exist
-      - the ticket isn't routed to a department
-      - the department isn't one the operator belongs to
-    Returns the ticket and its assignment row.
-    """
     ticket = await repo.get_ticket_by_id(db, ticket_id)
     if ticket is None:
         raise HTTPException(404, "Ticket not found")
@@ -63,10 +56,6 @@ async def _assert_ticket_in_my_departments_locked(
     user_id: int,
     department_ids: list[int] | None = None,
 ) -> tuple[Ticket, TicketAssignment]:
-    """
-    Same as _assert_ticket_in_my_departments, but locks the ticket row first
-    to serialize concurrent mutations. Must be called inside a write service.
-    """
     ticket = await repo.get_ticket_for_update(db, ticket_id)
     if ticket is None:
         raise HTTPException(404, "Ticket not found")
@@ -124,7 +113,6 @@ def _build_ticket_out(
 async def _build_ticket_out_single(
     db: AsyncSession, ticket: Ticket
 ) -> TicketOut:
-    """Build TicketOut for a single ticket. Reads assignment regardless of ended_at."""
     assignment = await repo.get_assignment_by_ticket(db, ticket.id)
 
     creator = (
@@ -213,13 +201,8 @@ async def list_department_tickets_service(
         tracking_number=tracking_number,
     )
 
-    # Batch fetch assignments (one query, no N+1) — use get_assignment_by_ticket
-    # semantics (any ended_at), since resolved tickets must appear.
     assignments_by_ticket: dict[int, TicketAssignment] = {}
     if tickets:
-        # We can reuse list_users_by_ids / a small helper — but simplest:
-        # loop is avoided by fetching assignments with one query.
-        # We'll add a repo helper below; for now use a direct execute.
         from sqlalchemy import select
         from src.modules.operator.models import TicketAssignment as TA
 
@@ -288,7 +271,7 @@ async def get_ticket_service(
 
 
 # ---------------------------------------------------------------------------
-# TICKETS — assignment actions (all write paths lock the ticket first)
+# TICKETS — assignment actions
 # ---------------------------------------------------------------------------
 
 async def assign_to_self_service(
@@ -302,7 +285,6 @@ async def assign_to_self_service(
         db, ticket_id=ticket_id, user_id=user_id
     )
 
-    # Must be active (ended_at IS NULL) and unassigned and status=registered
     if assignment.ended_at is not None:
         raise HTTPException(409, "Ticket has been resolved; cannot claim it")
     if assignment.assigned_to is not None:
@@ -330,6 +312,7 @@ async def assign_to_self_service(
         note=note or "Claimed by operator",
     )
     await db.commit()
+    await db.refresh(ticket)
     return await _build_ticket_out_single(db, ticket)
 
 
@@ -369,6 +352,7 @@ async def release_ticket_service(
         note=note or "Released back to queue by operator",
     )
     await db.commit()
+    await db.refresh(ticket)
     return await _build_ticket_out_single(db, ticket)
 
 
@@ -409,6 +393,7 @@ async def change_ticket_status_service(
         note=None,
     )
     await db.commit()
+    await db.refresh(ticket)
     return await _build_ticket_out_single(db, ticket)
 
 
@@ -437,7 +422,6 @@ async def resolve_ticket_service(
     old_status = ticket.status
 
     assignment.ended_at = now
-    # assigned_to stays as-is — history preserved (who resolved it)
     ticket.status = "resolved"
     ticket.closed_at = now
 
@@ -450,6 +434,7 @@ async def resolve_ticket_service(
         note=note or "Resolved by operator",
     )
     await db.commit()
+    await db.refresh(ticket)
     return await _build_ticket_out_single(db, ticket)
 
 
@@ -460,7 +445,6 @@ async def resolve_ticket_service(
 async def list_messages_service(
     db: AsyncSession, *, ticket_id: int, user_id: int
 ) -> list[MessageOut]:
-    # Visibility check — resolved tickets still accessible via get_assignment_by_ticket
     await _assert_ticket_in_my_departments(
         db, ticket_id=ticket_id, user_id=user_id
     )
