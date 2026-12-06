@@ -14,10 +14,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 # Import router modules (We will stub these blueprints in Step 2)
-from modules.auth.routes import router as auth_router
-from modules.student.routes import router as student_router
-from modules.operator.routes import router as operator_router
-from modules.admin.routes import router as admin_router
+from src.modules.auth.routes import router as auth_router
+from src.modules.student.routes import router as student_router
+from src.modules.operator.routes import router as operator_router
+from src.modules.admin.routes import router as admin_router
 
 # Initialize the central API Hub
 app = FastAPI(
