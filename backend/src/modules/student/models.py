@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    DateTime,
     ForeignKey,
     Index,
     String,
@@ -40,12 +41,15 @@ class Ticket(Base):
     status: Mapped[str] = mapped_column(
         String(50), nullable=False, server_default="registered"
     )
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         server_default=func.now(),
         onupdate=func.now(),
-        )
-    closed_at: Mapped[datetime | None] = mapped_column()
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     creator: Mapped["User | None"] = relationship("User", back_populates="tickets")
     category: Mapped["Category | None"] = relationship("Category")
@@ -67,7 +71,9 @@ class Message(Base):
     )
     body: Mapped[str] = mapped_column(Text, nullable=False)
     is_internal: Mapped[bool] = mapped_column(Boolean, server_default="false")
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
     sender: Mapped["User | None"] = relationship("User")
     ticket: Mapped["Ticket"] = relationship(back_populates="messages")
