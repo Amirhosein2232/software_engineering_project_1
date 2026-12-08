@@ -10,11 +10,9 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 
 TicketStatus = Literal["registered", "in_progress", "waiting_for_student", "resolved"]
 TicketStatusFilter = Literal["registered", "in_progress", "waiting_for_student", "resolved"]
-AssignmentFilter = Literal["none", "any", "me"]
 RoleName = Literal["student", "operator", "admin"]
 
 _IRAN_PHONE_RE = __import__("re").compile(r"^(?:\+98|0)?9\d{9}$")
-
 
 def _normalize_phone(value: str) -> str:
     if not _IRAN_PHONE_RE.match(value):
@@ -26,6 +24,14 @@ def _normalize_phone(value: str) -> str:
         return f"+98{digits[1:]}"
     return f"+98{digits}"
 
+def _validate_name(value: Optional[str]) -> Optional[str]:
+    """Strip whitespace and reject blank. Pass-through for None."""
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not stripped:
+        raise ValueError("name cannot be blank")
+    return stripped
 
 # ===========================================================================
 # User — output
@@ -143,15 +149,27 @@ class DepartmentCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=100, examples=["IT Support"])
     description: Optional[str] = Field(None, examples=["Hardware, software, and portal access"])
 
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return _validate_name(v)
+
 
 class DepartmentUpdateRequest(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=100)
     description: Optional[str] = Field(None)
 
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_name(v)
+
     @model_validator(mode="after")
-    def _at_least_one(self):
+    def _validate(self):
         if not self.model_fields_set:
             raise ValueError("At least one field must be provided")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("`name` cannot be set to null")
         return self
 
 
@@ -175,15 +193,27 @@ class CategoryCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=100, examples=["Portal Access"])
     description: Optional[str] = Field(None, examples=["Login, SSO, password resets"])
 
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return _validate_name(v)
+
 
 class CategoryUpdateRequest(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=100)
     description: Optional[str] = Field(None)
 
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_name(v)
+
     @model_validator(mode="after")
-    def _at_least_one(self):
+    def _validate(self):
         if not self.model_fields_set:
             raise ValueError("At least one field must be provided")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("`name` cannot be set to null")
         return self
 
 
@@ -215,7 +245,10 @@ class AdminTicketOut(BaseModel):
     status: str = Field(..., examples=["in_progress"])
     category_id: Optional[int] = Field(None, examples=[1])
     category_name: Optional[str] = Field(None, examples=["Portal Access"])
-    creator: _CreatorSummary
+    creator: _CreatorSummary = Field(
+        ...,
+        description="Creator summary (falls back to id=0, username='unknown' if missing/deleted).",
+    )
     assigned_to: Optional[_AssigneeSummary] = Field(
         None, description="Current operator, or `null` if unassigned."
     )

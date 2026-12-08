@@ -39,7 +39,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(student_router)
 app.include_router(operator_router)
-app.include_router(admin_router, prefix="/api/admin")
+app.include_router(admin_router)
 
 if __name__ == "__main__":
 

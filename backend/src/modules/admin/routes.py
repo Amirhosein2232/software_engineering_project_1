@@ -26,12 +26,12 @@ from src.modules.admin.validation import (
     UserUpdateRequest,
 )
 from src.shared.dependencies import require_roles
-from typing import Literal
+from typing import Literal, Optional
 
 from src.modules.admin import service
 from src.shared.database import get_db
 
-router = APIRouter()
+router = APIRouter(prefix="/api/admin")
 
 Admin = Depends(require_roles("admin"))
 
@@ -329,12 +329,13 @@ async def delete_department(
     """
     **Delete a department.**
 
-    **What gets affected:**
-    - All `department_members` rows for this department are removed (FK CASCADE).
-    - All `ticket_assignments` pointing to this department are **deleted**,
-    including active ones. Affected tickets (unless already `resolved`) are
-    reset to `registered` and appear in `GET /admin/tickets?assigned=none`
-    for re-routing.
+    **The department must have no ticket assignments.** If any ticket has
+    ever been routed to this department (active or historical), the request
+    is refused with `409 Conflict`. Re-route those tickets to another
+    department (or delete them) first.
+
+    **What gets affected on success:**
+    - `department_members` rows are removed (FK CASCADE).
     - The department row is deleted.
 
     This action **cannot be undone**.
@@ -343,6 +344,7 @@ async def delete_department(
 
     **Errors:**
     - `404 Not Found` — department doesn't exist
+    - `409 Conflict` — one or more tickets are routed to this department
     """
     await service.delete_department_service(db, department_id)
     return Response(status_code=204)
@@ -399,8 +401,10 @@ async def remove_department_member(
     **Errors:**
     - `404 Not Found` — membership doesn't exist
     """
-    await service.remove_department_member_service(db, department_id, user_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    await service.remove_department_member_service(
+        db, department_id, user_id, acting_admin_id=user.id
+    )
+    return Response(status_code=204)
 
 
 # ==========================================
@@ -539,11 +543,14 @@ async def list_tickets(
     category_id: int | None = Query(None, gt=0, description="Filter by category."),
     creator_id: int | None = Query(None, gt=0, description="Filter by student (creator) id."),
     tracking_number: str | None = Query(None, description="Exact match on tracking number."),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **All tickets, across every department.**
 
     Newest tickets appear first.
+
+    **missing/deleted creators return `id: 0, username: "unknown"**
 
     **Useful filter combinations:**
 
@@ -557,7 +564,19 @@ async def list_tickets(
 
     **Empty result:** `items: []`, `total: 0`.
     """
-    pass
+    return await service.list_tickets_service(
+        db,
+        page=page,
+        size=size,
+        status=status_filter,
+        department_id=department_id,
+        assigned_to=assigned_to,
+        assigned=assigned,
+        category_id=category_id,
+        creator_id=creator_id,
+        tracking_number=tracking_number,
+    )
+
 
 
 @router.get(
@@ -569,6 +588,7 @@ async def list_tickets(
 async def get_ticket(
     ticket_id: int,
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Full ticket detail.**
@@ -579,7 +599,7 @@ async def get_ticket(
     **Errors:**
     - `404 Not Found` — ticket doesn't exist
     """
-    pass
+    return await service.get_ticket_service(db, ticket_id)
 
 
 @router.patch(
@@ -592,25 +612,33 @@ async def assign_ticket_department(
     ticket_id: int,
     payload: AssignDepartmentRequest,
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Route a ticket to a department.**
 
-    Use this to move a ticket from "unrouted" or "wrong department" into
-    the correct department's queue.
+    **The ticket must be currently unassigned.** If an operator is holding
+    it, the request is refused with `409 Conflict`. Force-release via
+    `DELETE /tickets/{ticket_id}/assignment` first, then re-route.
 
-    **Status stays `registered`.** The ticket hasn't been picked up by an
-    operator yet — routing it just makes it visible in that department's
-    queue.
+    **Status stays `registered`.** The ticket is visible to the target
+    department's queue; no operator is assigned yet.
 
     **What changes:**
-    - `ticket_assignments.department_id` is set
-    - Active assignment (if any) keeps its current `assigned_to`
+    - `ticket_assignments.department_id` is set to the new department.
+    - `ticket_assignments.assigned_by` records the acting admin.
 
     **Errors:**
     - `404 Not Found` — ticket or department doesn't exist
+    - `409 Conflict` — ticket is resolved, assigned to an operator, or
+      has an ended assignment
     """
-    pass
+    return await service.assign_ticket_department_service(
+        db,
+        ticket_id=ticket_id,
+        department_id=payload.department_id,
+        admin_user_id=user.id,
+    )
 
 
 @router.patch(
@@ -623,6 +651,7 @@ async def assign_ticket_operator(
     ticket_id: int,
     payload: AssignOperatorRequest,
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Directly assign a ticket to a specific operator.**
@@ -642,7 +671,13 @@ async def assign_ticket_operator(
     - `409 Conflict` — the ticket already has an active assignment (force-release first)
     - `400 Bad Request` — operator isn't a member of the ticket's department
     """
-    pass
+    return await service.assign_ticket_operator_service(
+        db,
+        ticket_id=ticket_id,
+        operator_id=payload.operator_id,
+        admin_user_id=user.id,
+        note=payload.note,
+    )
 
 
 @router.delete(
@@ -655,6 +690,7 @@ async def force_release_ticket(
     ticket_id: int,
     user: User = Admin,
     payload: ForceReleaseRequest = None,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **Remove the current operator assignment.**
@@ -663,18 +699,26 @@ async def force_release_ticket(
     wrong ticket — and they haven't released it themselves.
 
     **On success:**
-    - The active assignment's `ended_at` is set to now
-    - `assigned_to` becomes `null`
-    - **Status → `registered`** (back in the department queue)
-    - The student can edit/delete the ticket again
+    - `assigned_to` becomes `null` — other operators in the department
+      can claim it
+    - Status → `registered`
+    - `closed_at` becomes `null`
+    - The assignment row is **kept** (`ended_at` stays `null`; the
+      department link is preserved)
     - A row is added to `ticket_status_history`
 
     **Returns the updated ticket.**
 
     **Errors:**
     - `404 Not Found` — ticket doesn't exist or has no active assignment
+    - `409 Conflict` — ticket is already resolved
     """
-    pass
+    return await service.force_release_ticket_service(
+        db,
+        ticket_id=ticket_id,
+        admin_user_id=user.id,
+        note=payload.note if payload else None,
+    )
 
 
 @router.post(
@@ -685,8 +729,9 @@ async def force_release_ticket(
 )
 async def reopen_ticket(
     ticket_id: int,
-    payload: ReopenRequest,
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
+    payload: Optional[ReopenRequest] = None,
 ):
     """
     **Reopen a resolved ticket.**
@@ -695,15 +740,27 @@ async def reopen_ticket(
     ticket was resolved by mistake.
 
     **On success:**
-    - Status: `resolved` → `in_progress`
+    - Status: `resolved` → `registered` (back in the department queue)
+    - `assigned_to` becomes `null` — any operator in the department can
+      claim it again
+    - `ended_at` cleared on the assignment
     - `closed_at` becomes `null`
     - A row is added to `ticket_status_history`
+
+    **If you want to hand it back to the same operator**, use
+    `PATCH /tickets/{ticket_id}/assignee` after reopening.
 
     **Errors:**
     - `404 Not Found` — ticket doesn't exist
     - `400 Bad Request` — ticket is not in `resolved` state
+    - `409 Conflict` — ticket has no department
     """
-    pass
+    return await service.reopen_ticket_service(
+        db,
+        ticket_id=ticket_id,
+        admin_user_id=user.id,
+        note=payload.note if payload else None,
+    )
 
 
 @router.get(
@@ -715,6 +772,7 @@ async def reopen_ticket(
 async def get_ticket_history(
     ticket_id: int,
     user: User = Admin,
+    db: AsyncSession = Depends(get_db),
 ):
     """
     **The complete status-change history for a ticket.**
@@ -727,4 +785,4 @@ async def get_ticket_history(
     **Errors:**
     - `404 Not Found` — ticket doesn't exist
     """
-    pass
+    return await service.get_ticket_history_service(db, ticket_id)
