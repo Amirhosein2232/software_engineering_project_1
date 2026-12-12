@@ -1,3 +1,4 @@
+
 import axios, {
   type AxiosError,
   type InternalAxiosRequestConfig,
@@ -11,6 +12,8 @@ import {
   clearAccessToken,
 } from "./token";
 
+import { notifyApiError } from "./error-handler";
+
 
 interface RefreshResponse {
   access_token: string;
@@ -22,7 +25,6 @@ type RetryableRequestConfig = InternalAxiosRequestConfig & {
 };
 
 
-// Shared promise: prevents simultaneous refresh requests
 let refreshPromise: Promise<string> | null = null;
 
 // Interceptor IDs
@@ -40,7 +42,6 @@ const excludedEndpoints = [
   "/api/auth/logout",
 ];
 
-// Check whether endpoint should skip refresh
 const shouldSkipRefresh = (url?: string): boolean => {
   if (!url) return false;
 
@@ -52,6 +53,7 @@ const shouldSkipRefresh = (url?: string): boolean => {
 };
 
 
+
 const handleSessionExpired = (): void => {
   clearAccessToken();
 
@@ -61,6 +63,7 @@ const handleSessionExpired = (): void => {
     );
   }
 };
+
 
 
 const refreshAccessToken = async (): Promise<string> => {
@@ -82,19 +85,20 @@ const refreshAccessToken = async (): Promise<string> => {
       );
     }
 
-    // Save new access token in memory
     setAccessToken(data.access_token);
 
     return data.access_token;
 
   } catch (error: unknown) {
-    // Invalid, expired or revoked refresh token
     if (
       axios.isAxiosError(error) &&
       error.response?.status === 401
     ) {
       handleSessionExpired();
     }
+
+    // Display refresh error only once
+    notifyApiError(error);
 
     throw error;
   }
@@ -124,38 +128,43 @@ export const setupInterceptors = (): void => {
   
   responseInterceptorId ??= api.interceptors.response.use(
 
-    // Successful response
     (response) => response,
 
-    // Failed response
     async (error: AxiosError) => {
 
       const originalRequest =
         error.config as RetryableRequestConfig | undefined;
 
-      if (
-        error.response?.status !== 401 ||
-        !originalRequest ||
-        originalRequest._retry ||
-        shouldSkipRefresh(originalRequest.url) ||
-        !getAccessToken()
-      ) {
+      
+      const canRefresh =
+        error.response?.status === 401 &&
+        originalRequest !== undefined &&
+        !originalRequest._retry &&
+        !shouldSkipRefresh(originalRequest.url) &&
+        getAccessToken() !== null;
+
+
+      if (!canRefresh) {
+        notifyApiError(error);
+
         return Promise.reject(error);
       }
 
-      // Prevent infinite retry loops
+      // Prevent infinite retry
       originalRequest._retry = true;
 
-
-      const currentRefreshPromise =
-        refreshPromise ?? (refreshPromise = refreshAccessToken());
+     
+      if (!refreshPromise) {
+        refreshPromise = refreshAccessToken().finally(() => {
+          refreshPromise = null;
+        });
+      }
 
       try {
+        // Wait for shared refresh request
+        const newAccessToken = await refreshPromise;
 
-        // Wait for the shared refresh request
-        const newAccessToken = await currentRefreshPromise;
-
-        // Attach new token to original request
+        // Update Authorization Header
         originalRequest.headers.set(
           "Authorization",
           `Bearer ${newAccessToken}`
@@ -165,16 +174,7 @@ export const setupInterceptors = (): void => {
         return api(originalRequest);
 
       } catch (refreshError) {
-
-        // Refresh failed
         return Promise.reject(refreshError);
-
-      } finally {
-
-        // Reset refresh state
-        if (refreshPromise === currentRefreshPromise) {
-          refreshPromise = null;
-        }
       }
     }
   );
