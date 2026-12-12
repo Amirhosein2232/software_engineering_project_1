@@ -10,10 +10,19 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@hookform/resolvers": "^7.0.14",
+    "@mui/material": "^9.6.0",
     "@tailwindcss/vite": "^4.3.4",
+    "axios": "^1.22.0",
+    "notistack": "^3.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwindcss": "^4.3.4"
+    "react-hook-form": "^7.93.0",
+    "react-router-dom": "^7.18.7",
+    "tailwindcss": "^4.3.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
