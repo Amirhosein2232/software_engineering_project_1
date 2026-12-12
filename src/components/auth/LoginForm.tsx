@@ -1,6 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSnackbar } from "notistack";
+import { useNavigate } from "react-router-dom";
 
 import {
   Box,
@@ -18,6 +19,7 @@ import { loginSchema, type LoginFormData } from "../../auth/auth.schemas";
 const LoginForm = () => {
   const { signIn } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
+  const navigate = useNavigate();
 
   const {
     register,
@@ -40,6 +42,8 @@ const LoginForm = () => {
       enqueueSnackbar("با موفقیت وارد حساب کاربری شدید.", {
         variant: "success",
       });
+
+      navigate("/dashboard", { replace: true });
     } catch {
       // API errors are handled by Axios Interceptors
     }
@@ -136,6 +140,27 @@ const LoginForm = () => {
             ) : (
               "ورود"
             )}
+          </Button>
+        </Box>
+
+        {/* Signup Link */}
+
+        <Box
+          sx={{
+            textAlign: "center",
+            mt: 3,
+          }}
+        >
+          <Typography variant="body2" color="text.secondary">
+            حساب کاربری ندارید؟
+          </Typography>
+
+          <Button
+            variant="text"
+            onClick={() => navigate("/signup")}
+            sx={{ mt: 0.5, fontWeight: 600 }}
+          >
+            ثبت‌نام کنید
           </Button>
         </Box>
       </Paper>

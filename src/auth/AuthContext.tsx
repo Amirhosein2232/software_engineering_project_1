@@ -9,6 +9,8 @@ import {
 import type {
   User,
   LoginRequest,
+  SignupEmailRequest,
+  SignupPhoneRequest,
 } from "./auth.types";
 
 import {
@@ -16,14 +18,11 @@ import {
   logout as logoutApi,
   refreshSession,
   getCurrentUser,
+  signupWithEmail as signupWithEmailApi,
+  signupWithPhone as signupWithPhoneApi,
 } from "./auth.api";
 
-import {
-  getAccessToken,
-  setAccessToken,
-  clearAccessToken,
-} from "../api/token";
-
+import { getAccessToken, setAccessToken, clearAccessToken } from "../api/token";
 
 interface AuthContextValue {
   user: User | null;
@@ -33,6 +32,10 @@ interface AuthContextValue {
   signIn: (payload: LoginRequest) => Promise<void>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
+
+  signUpWithEmail: (payload: SignupEmailRequest) => Promise<void>;
+
+  signUpWithPhone: (payload: SignupPhoneRequest) => Promise<void>;
 }
 
 interface AuthProviderProps {
@@ -40,22 +43,16 @@ interface AuthProviderProps {
 }
 
 
-const AuthContext = createContext<AuthContextValue | undefined>(
-  undefined
-);
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 
-// Prevent duplicate refresh requests in React StrictMode
-let sessionInitializationPromise: Promise<User | null> | null =
-  null;
+let sessionInitializationPromise: Promise<User | null> | null = null;
 
 const initializeSession = (): Promise<User | null> => {
   if (!sessionInitializationPromise) {
     sessionInitializationPromise = (async () => {
       try {
-        // If access token exists, get current user directly
         if (!getAccessToken()) {
-          // Restore session using HttpOnly refresh cookie
           const response = await refreshSession();
 
           setAccessToken(response.access_token);
@@ -73,14 +70,12 @@ const initializeSession = (): Promise<User | null> => {
 };
 
 
-export const AuthProvider = ({
-  children,
-}: AuthProviderProps) => {
+export const AuthProvider = ({ children }: AuthProviderProps) => {
   const [user, setUser] = useState<User | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
 
- 
+  
   useEffect(() => {
     let isMounted = true;
 
@@ -104,30 +99,18 @@ export const AuthProvider = ({
       setIsLoading(false);
     };
 
-    window.addEventListener(
-      "auth:session-expired",
-      handleSessionExpired
-    );
+    window.addEventListener("auth:session-expired", handleSessionExpired);
 
     return () => {
-      window.removeEventListener(
-        "auth:session-expired",
-        handleSessionExpired
-      );
+      window.removeEventListener("auth:session-expired", handleSessionExpired);
     };
   }, []);
 
   
-  const signIn = async (
-    payload: LoginRequest
-  ): Promise<void> => {
-    const response = await loginApi(payload);
-
-    // Save access token in memory
-    setAccessToken(response.access_token);
+  const completeAuthentication = async (accessToken: string): Promise<void> => {
+    setAccessToken(accessToken);
 
     try {
-      // Fetch authenticated user
       const currentUser = await getCurrentUser();
 
       setUser(currentUser);
@@ -140,6 +123,30 @@ export const AuthProvider = ({
   };
 
   
+  const signIn = async (payload: LoginRequest): Promise<void> => {
+    const response = await loginApi(payload);
+
+    await completeAuthentication(response.access_token);
+  };
+
+  const signUpWithEmail = async (
+    payload: SignupEmailRequest,
+  ): Promise<void> => {
+    const response = await signupWithEmailApi(payload);
+
+    await completeAuthentication(response.access_token);
+  };
+
+  
+  const signUpWithPhone = async (
+    payload: SignupPhoneRequest,
+  ): Promise<void> => {
+    const response = await signupWithPhoneApi(payload);
+
+    await completeAuthentication(response.access_token);
+  };
+
+  
   const signOut = async (): Promise<void> => {
     try {
       await logoutApi();
@@ -149,7 +156,8 @@ export const AuthProvider = ({
     }
   };
 
-  
+   
+
   const refreshUser = async (): Promise<void> => {
     const currentUser = await getCurrentUser();
 
@@ -164,24 +172,19 @@ export const AuthProvider = ({
     signIn,
     signOut,
     refreshUser,
+    signUpWithEmail,
+    signUpWithPhone,
   };
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 
-// Custom Hook
 export const useAuth = (): AuthContextValue => {
   const context = useContext(AuthContext);
 
   if (!context) {
-    throw new Error(
-      "useAuth must be used within an AuthProvider"
-    );
+    throw new Error("useAuth must be used within an AuthProvider");
   }
 
   return context;
