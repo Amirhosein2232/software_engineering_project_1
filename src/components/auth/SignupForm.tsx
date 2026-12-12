@@ -54,6 +54,7 @@ const SignupForm = () => {
 
   const navigate = useNavigate();
 
+
   const emailForm = useForm<EmailInput, unknown, EmailOutput>({
     resolver: zodResolver(signupEmailSchema),
 
@@ -67,7 +68,7 @@ const SignupForm = () => {
     },
   });
 
-  
+
   const phoneForm = useForm<PhoneInput, unknown, PhoneOutput>({
     resolver: zodResolver(signupPhoneSchema),
 
@@ -81,7 +82,7 @@ const SignupForm = () => {
     },
   });
 
-  
+
   const handleEmailOtpRequest = async () => {
     const result = emailOTPSchema.safeParse({
       email: emailForm.getValues("email"),
@@ -115,6 +116,7 @@ const SignupForm = () => {
       setIsRequestingOtp(false);
     }
   };
+
 
   const handlePhoneOtpRequest = async () => {
     const result = phoneOTPSchema.safeParse({
@@ -150,7 +152,7 @@ const SignupForm = () => {
     }
   };
 
- 
+
   const handleEmailSignup = async (values: EmailOutput) => {
     try {
       await signUpWithEmail(values);
@@ -162,7 +164,6 @@ const SignupForm = () => {
       // API errors are handled by the Axios interceptor.
     }
   };
-
 
 
   const handlePhoneSignup = async (values: PhoneOutput) => {
@@ -177,7 +178,30 @@ const SignupForm = () => {
     }
   };
 
-  
+  const handleEmailInvalid = (errors: typeof emailForm.formState.errors) => {
+    console.error("Email signup validation errors:", errors);
+
+    const firstError = Object.values(errors).find((error) => error?.message);
+
+    enqueueSnackbar(
+      firstError?.message ?? "لطفاً اطلاعات ثبت‌نام را بررسی کنید.",
+      { variant: "error" },
+    );
+  };
+
+
+  const handlePhoneInvalid = (errors: typeof phoneForm.formState.errors) => {
+    console.error("Phone signup validation errors:", errors);
+
+    const firstError = Object.values(errors).find((error) => error?.message);
+
+    enqueueSnackbar(
+      firstError?.message ?? "لطفاً اطلاعات ثبت‌نام را بررسی کنید.",
+      { variant: "error" },
+    );
+  };
+
+
   const handleMethodChange = (
     _event: React.MouseEvent<HTMLElement>,
     newMethod: SignupMethod | null,
@@ -191,6 +215,7 @@ const SignupForm = () => {
     phoneForm.setValue("otp_code", "");
   };
 
+
   const handleBack = () => {
     setStep("details");
 
@@ -201,7 +226,7 @@ const SignupForm = () => {
     }
   };
 
-  
+
   return (
     <Box
       dir="rtl"
@@ -254,7 +279,10 @@ const SignupForm = () => {
         {method === "email" && (
           <Box
             component="form"
-            onSubmit={emailForm.handleSubmit(handleEmailSignup)}
+            onSubmit={emailForm.handleSubmit(
+              handleEmailSignup,
+              handleEmailInvalid,
+            )}
             noValidate
           >
             {step === "details" ? (
@@ -393,7 +421,10 @@ const SignupForm = () => {
         {method === "phone" && (
           <Box
             component="form"
-            onSubmit={phoneForm.handleSubmit(handlePhoneSignup)}
+            onSubmit={phoneForm.handleSubmit(
+              handlePhoneSignup,
+              handlePhoneInvalid,
+            )}
             noValidate
           >
             {step === "details" ? (
