@@ -61,7 +61,7 @@ export const getApiErrorMessage = (error: unknown): string => {
     extractBackendMessage(responseData?.message);
 
   if (backendMessage) {
-    return backendMessage;
+    return translateBackendMessage(backendMessage);
   }
 
   if (!error.response) {
@@ -109,3 +109,57 @@ export const notifyApiError = (error: unknown): void => {
 
   errorNotifier?.(message);
 };
+
+
+
+const translateBackendMessage = (message: string): string => {
+  const translations: Record<string, string> = {
+    "Invalid credentials":
+      "نام کاربری یا رمز عبور اشتباه است",
+
+    "Account disabled":
+      "حساب کاربری شما غیرفعال شده است",
+
+    "Invalid refresh token":
+      "اعتبار نشست شما به پایان رسیده است. لطفاً مجدداً وارد شوید",
+
+    "Refresh token expired":
+      "نشست شما منقضی شده است. لطفاً مجدداً وارد شوید",
+
+    "User unavailable":
+      "حساب کاربری شما در دسترس نیست",
+
+    "Old password is incorrect":
+      "رمز عبور فعلی اشتباه است",
+
+    "New password must differ from old password":
+      "رمز عبور جدید باید با رمز عبور فعلی متفاوت باشد",
+
+    "Username already taken":
+      "این نام کاربری قبلاً ثبت شده است",
+
+    "Email already registered":
+      "این ایمیل قبلاً ثبت شده است",
+
+    "Phone already registered":
+      "این شماره موبایل قبلاً ثبت شده است",
+
+    "Student number already registered":
+      "این شماره دانشجویی قبلاً ثبت شده است",
+
+    "Invalid OTP":
+      "کد تأیید واردشده اشتباه است",
+
+    "OTP expired or not requested":
+      "کد تأیید منقضی شده یا درخواستی برای آن ثبت نشده است",
+
+    "Invalid channel":
+      "روش ارسال کد تأیید معتبر نیست",
+
+    "Email not found":
+      "ایمیل موردنظر پیدا نشد",
+  };
+
+  return translations[message.trim()] ?? message;
+};
+

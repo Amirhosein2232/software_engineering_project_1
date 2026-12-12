@@ -1,11 +1,8 @@
 
+import LoginForm from "./components/auth/LoginForm";
 
 function App() {
-  return (
-    <div>
-      <p className='bg-amber-700'>hello</p>
-    </div>
-  )
+  return <LoginForm />;
 }
 
-export default App
+export default App;
