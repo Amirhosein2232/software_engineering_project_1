@@ -1,171 +1,71 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useSnackbar } from "notistack";
-import { useNavigate } from "react-router-dom";
-
-import {
-  Box,
-  Button,
-  Paper,
-  TextField,
-  Typography,
-  CircularProgress,
-} from "@mui/material";
-
+import { Link, useNavigate } from "react-router-dom";
+import { UserRound } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
-
 import { loginSchema, type LoginFormData } from "../../auth/auth.schemas";
-
-const LoginForm = () => {
+import { getApiErrorMessage } from "../../api/error-handler";
+import { AuthLayout } from "./AuthLayout";
+import { TextField } from "../ui/TextField";
+import { Button } from "../ui/Button";
+import { Alert } from "../ui/Feedback";
+export default function LoginForm() {
   const { signIn } = useAuth();
-  const { enqueueSnackbar } = useSnackbar();
   const navigate = useNavigate();
-
+  const [error, setError] = useState("");
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
-
-    defaultValues: {
-      username: "",
-      password: "",
-    },
+    defaultValues: { username: "", password: "" },
   });
-
-  // Submit Login Form
-  const onSubmit = async (values: LoginFormData) => {
+  async function submit(values: LoginFormData) {
+    setError("");
     try {
       await signIn(values);
-
-      enqueueSnackbar("با موفقیت وارد حساب کاربری شدید.", {
-        variant: "success",
-      });
-
       navigate("/dashboard", { replace: true });
-    } catch {
-      // API errors are handled by Axios Interceptors
+    } catch (cause) {
+      setError(getApiErrorMessage(cause));
     }
-  };
-
+  }
   return (
-    <Box
-      dir="rtl"
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        bgcolor: "#f5f6fa",
-        p: 2,
-      }}
+    <AuthLayout
+      title="ورود به حساب کاربری"
+      description="نام کاربری و رمز عبور خود را وارد کنید."
     >
-      <Paper
-        elevation={3}
-        sx={{
-          width: "100%",
-          maxWidth: 420,
-          p: 4,
-          borderRadius: 3,
-        }}
-      >
-        <Box sx={{ textAlign: "center", mb: 4 }}>
-          <Typography variant="h5" gutterBottom sx={{ fontWeight: 700 }}>
-            ورود به حساب کاربری
-          </Typography>
-
-          <Typography variant="body2" color="text.secondary">
-            برای ادامه، اطلاعات حساب خود را وارد کنید.
-          </Typography>
-        </Box>
-
-        <Box component="form" onSubmit={handleSubmit(onSubmit)} noValidate>
-          {/* Username */}
-
-          <TextField
-            {...register("username")}
-            label="نام کاربری"
-            placeholder="نام کاربری خود را وارد کنید"
-            fullWidth
-            required
-            autoFocus
-            autoComplete="username"
-            error={!!errors.username}
-            helperText={errors.username?.message}
-            sx={{ mb: 2 }}
-            slotProps={{
-              htmlInput: {
-                dir: "ltr",
-              },
-            }}
-          />
-
-          {/* Password */}
-
-          <TextField
-            {...register("password")}
-            label="رمز عبور"
-            placeholder="رمز عبور خود را وارد کنید"
-            type="password"
-            fullWidth
-            required
-            autoComplete="current-password"
-            error={!!errors.password}
-            helperText={errors.password?.message}
-            sx={{ mb: 3 }}
-            slotProps={{
-              htmlInput: {
-                dir: "ltr",
-              },
-            }}
-          />
-
-          {/* Submit Button */}
-
-          <Button
-            type="submit"
-            variant="contained"
-            fullWidth
-            size="large"
-            disabled={isSubmitting}
-            sx={{
-              py: 1.4,
-              borderRadius: 2,
-              fontWeight: 700,
-            }}
-          >
-            {isSubmitting ? (
-              <CircularProgress size={24} color="inherit" />
-            ) : (
-              "ورود"
-            )}
-          </Button>
-        </Box>
-
-        {/* Signup Link */}
-
-        <Box
-          sx={{
-            textAlign: "center",
-            mt: 3,
-          }}
-        >
-          <Typography variant="body2" color="text.secondary">
-            حساب کاربری ندارید؟
-          </Typography>
-
-          <Button
-            variant="text"
-            onClick={() => navigate("/signup")}
-            sx={{ mt: 0.5, fontWeight: 600 }}
-          >
-            ثبت‌نام کنید
-          </Button>
-        </Box>
-      </Paper>
-    </Box>
+      <form className="login-form" onSubmit={handleSubmit(submit)} noValidate>
+        <TextField
+          {...register("username")}
+          label="نام کاربری"
+          placeholder="نام کاربری شما"
+          autoComplete="username"
+          dir="ltr"
+          icon={<UserRound size={18} />}
+          error={errors.username?.message}
+          disabled={isSubmitting}
+        />
+        <TextField
+          {...register("password")}
+          label="رمز عبور"
+          placeholder="رمز عبور شما"
+          type="password"
+          autoComplete="current-password"
+          dir="ltr"
+          error={errors.password?.message}
+          disabled={isSubmitting}
+        />
+        {error && <Alert>{error}</Alert>}
+        <Button type="submit" loading={isSubmitting} className="login-submit">
+          {isSubmitting ? "در حال ورود…" : "ورود"}
+        </Button>
+      </form>
+      <p className="auth-signup-link">
+        <span>حساب ندارید؟</span>
+        <Link to="/signup">ساخت حساب دانشجویی</Link>
+      </p>
+    </AuthLayout>
   );
-};
-
-export default LoginForm;
+}

@@ -147,6 +147,12 @@ const translateBackendMessage = (message: string): string => {
     "Student number already registered":
       "این شماره دانشجویی قبلاً ثبت شده است",
 
+    "Too many invalid OTP attempts; request a new code":
+      "تعداد تلاش‌ها بیش از حد مجاز است. کد تأیید جدید درخواست کنید.",
+
+    "Please wait before requesting another OTP (cooldown 30s)":
+      "برای ارسال دوبارهٔ کد، ۳۰ ثانیه صبر کنید.",
+
     "Invalid OTP":
       "کد تأیید واردشده اشتباه است",
 
@@ -162,4 +168,3 @@ const translateBackendMessage = (message: string): string => {
 
   return translations[message.trim()] ?? message;
 };
-

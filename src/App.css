@@ -1,1 +1,86 @@
 @import "tailwindcss";
+@import "@fontsource-variable/vazirmatn";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+@import "./styles/tokens.css";
+@import "./styles/components.css";
+@import "./styles/auth.css";
+
+:root {
+  font-family: "Vazirmatn Variable", var(--desk-font), sans-serif;
+  color: var(--desk-ink);
+  background: var(--desk-surface);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+button,
+input {
+  font: inherit;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled),
+a {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+:focus-visible {
+  outline: 3px solid var(--desk-focus);
+  outline-offset: 3px;
+}
+code,
+.ds-mono {
+  font-family: var(--desk-mono), monospace;
+}
+.ds-page-title {
+  font-size: 31px;
+  font-weight: 800;
+  line-height: 1.55;
+}
+.ds-section-title {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.55;
+}
+.ds-label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+.ds-mono {
+  font-size: 13px;
+  font-weight: 500;
+}
+.ds-body {
+  font-size: 16px;
+  line-height: 1.55;
+}
+.ds-caption {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--desk-muted);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

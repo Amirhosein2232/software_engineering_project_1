@@ -1,0 +1,549 @@
+.auth-layout {
+  direction: ltr;
+  display: grid;
+  grid-template-columns: 45.07% 54.93%;
+  min-height: 100svh;
+  max-width: 1600px;
+  margin: auto;
+  padding: 30px;
+  gap: 0;
+  background: var(--desk-surface);
+}
+.support-journey {
+  direction: rtl;
+  grid-column: 1;
+  grid-row: 1;
+  position: relative;
+  min-height: min(900px, max(790px, 100svh - 60px));
+  background: var(--desk-night);
+  border-radius: 30px;
+  overflow: hidden;
+}
+
+.auth-content {
+  direction: rtl;
+  grid-column: 2;
+  width: min(480px, calc(100% - 64px));
+  margin-left: auto;
+  margin-right: auto;
+  padding-top: 93px;
+  padding-bottom: 70px;
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 44px;
+  font-size: 25px;
+  font-weight: 800;
+}
+.brand-mark {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--desk-surface);
+  background: var(--desk-brand);
+  border-radius: 14px;
+}
+.brand-mark i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  left: 6px;
+  top: 6px;
+  background: var(--desk-accent);
+  border: 1px solid var(--desk-brand);
+}
+.auth-heading {
+  margin-top: 46px;
+}
+.auth-heading h1 {
+  font-size: 31px;
+  font-weight: 800;
+  line-height: 56px;
+  margin: 0;
+}
+.auth-heading p {
+  font-size: 16px;
+  line-height: 41px;
+  margin: 5px 0 0;
+  color: var(--desk-muted);
+}
+.auth-content a {
+  color: var(--desk-brand);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.auth-content a:hover {
+  text-decoration: underline;
+}
+.login-form {
+  margin-top: 38px;
+  display: flex;
+  flex-direction: column;
+  gap: 27px;
+}
+.login-form input {
+  height: 52px;
+}
+.login-submit {
+  margin-top: 29px;
+  height: 54px;
+  font-size: 17px;
+  width: 100%;
+}
+.auth-signup-link {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin: 40px 0 0;
+  color: var(--desk-muted);
+  font-size: 15px;
+  line-height: 32px;
+}
+.auth-layout--signup .auth-content {
+  padding-top: 22px;
+}
+.auth-layout--signup .auth-heading {
+  margin-top: 30px;
+}
+.signup-form {
+  margin-top: 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+.signup-form .ds-contact-tabs {
+  margin-bottom: 2px;
+}
+.auth-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.auth-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 29px;
+}
+.auth-actions .ds-button:not(.ds-button--text) {
+  min-width: 164px;
+}
+.auth-layout--otp .auth-heading {
+  margin-top: 39px;
+}
+.otp-contact {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 41px;
+  margin-top: 8px;
+  font-size: 16px;
+}
+.otp-contact bdi {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.otp-contact .ds-button {
+  font-size: 14px;
+}
+.otp-form .ds-otp-field {
+  margin-top: 49px;
+}
+.otp-timers {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 23px;
+  font-size: 14px;
+  color: var(--desk-muted);
+}
+.otp-timers .ds-button {
+  font-size: 14px;
+  font-weight: 500;
+}
+.otp-form .auth-actions {
+  margin-top: 51px;
+}
+.otp-form .ds-alert {
+  margin-top: 20px;
+}
+.journey-orbit {
+  position: absolute;
+  border: 1px solid #424481;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.orbit-one {
+  width: 865px;
+  height: 865px;
+  left: -348px;
+  top: 180px;
+}
+.orbit-two {
+  width: 706px;
+  height: 706px;
+  left: -269px;
+  top: 260px;
+  border-color: #393c79;
+}
+.orbit-three {
+  width: 537px;
+  height: 537px;
+  left: -183px;
+  top: 343px;
+  border-color: #454887;
+}
+.journey-cap {
+  position: absolute;
+  right: 68px;
+  top: 65px;
+  color: var(--desk-accent);
+}
+.journey-heading {
+  position: absolute;
+  top: 162px;
+  right: 72px;
+  left: 35px;
+}
+.journey-heading h2 {
+  color: var(--desk-surface);
+  margin: 0;
+  font-size: 39px;
+  font-weight: 800;
+  line-height: 70px;
+  white-space: nowrap;
+}
+.journey-heading p {
+  color: #cfd3f9;
+  font-size: 22px;
+  margin: 3px 0 0;
+  line-height: 52px;
+  white-space: nowrap;
+}
+.journey-request {
+  position: absolute;
+  top: 360px;
+  right: 69px;
+  width: calc(100% - 152px);
+  min-height: 148px;
+  padding: 26px 26px 24px 22px;
+  border-radius: 22px;
+  background: var(--desk-surface);
+}
+.journey-request-title {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.journey-request-title strong {
+  font-size: 19px;
+  white-space: nowrap;
+}
+.journey-request-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  gap: 10px;
+}
+.journey-request-meta code {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--desk-muted);
+}
+.journey-reply {
+  position: absolute;
+  top: 526px;
+  left: 43px;
+  width: calc(100% - 187px);
+  min-height: 134px;
+  padding: 24px 26px;
+  background: var(--desk-brand);
+  color: var(--desk-surface);
+  border-radius: 22px;
+}
+.journey-reply > div {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 18px;
+}
+.journey-reply p {
+  font-size: 16px;
+  margin: 15px 0 0;
+  line-height: 1.8;
+}
+.journey-resolved {
+  position: absolute;
+  top: 684px;
+  right: 93px;
+  width: 282px;
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 26px;
+  background: var(--desk-mint);
+  color: var(--desk-green);
+  border-radius: 19px;
+  font-size: 18px;
+}
+.journey-dot {
+  position: absolute;
+  border-radius: 50%;
+}
+.dot-one {
+  width: 16px;
+  height: 16px;
+  top: 294px;
+  left: 99px;
+  background: var(--desk-accent);
+}
+.dot-two {
+  width: 12px;
+  height: 12px;
+  top: 623px;
+  right: 56px;
+  background: var(--desk-focus);
+}
+@media (min-width: 1400px) {
+  .auth-content {
+    transform: translateX(4px);
+  }
+}
+@media (max-width: 1199px) and (min-width: 901px) {
+  .journey-heading {
+    right: 28px;
+  }
+  .journey-heading h2 {
+    font-size: 31px;
+  }
+  .journey-heading p {
+    font-size: 18px;
+  }
+  .journey-request {
+    right: 20px;
+    width: calc(100% - 40px);
+    padding: 22px 16px;
+  }
+  .journey-request-title {
+    gap: 10px;
+  }
+  .journey-request-title strong {
+    font-size: 15px;
+  }
+  .journey-request-meta code {
+    font-size: 11px;
+  }
+  .journey-reply {
+    left: 20px;
+    width: calc(100% - 60px);
+  }
+  .journey-resolved {
+    right: 20px;
+    width: 260px;
+  }
+}
+@media (max-width: 900px) {
+  .auth-layout {
+    display: block;
+    padding: 56px 20px 60px;
+    min-height: 100svh;
+  }
+  .support-journey {
+    display: none;
+  }
+  .auth-content,
+  .auth-layout--signup .auth-content {
+    width: 100%;
+    max-width: 480px;
+    padding: 0;
+    margin: auto;
+  }
+  .auth-brand {
+    font-size: 23px;
+  }
+  .auth-heading {
+    margin-top: 87px;
+  }
+  .auth-heading h1 {
+    font-size: 27px;
+  }
+  .auth-layout--login .auth-heading p {
+    display: none;
+  }
+  .login-form {
+    margin-top: 51px;
+    gap: 28px;
+  }
+  .login-form input {
+    height: 50px;
+  }
+  .login-submit {
+    margin-top: 32px;
+  }
+  .auth-signup-link {
+    margin-top: 39px;
+  }
+  .auth-signup-link > span {
+    display: none;
+  }
+  .auth-layout--signup .auth-heading {
+    margin-top: 36px;
+  }
+  .auth-heading p {
+    line-height: 1.9;
+    margin-top: 8px;
+  }
+  .signup-form {
+    margin-top: 24px;
+  }
+  .auth-layout--otp .auth-heading {
+    margin-top: 70px;
+  }
+  .ds-otp-digits {
+    gap: 8px;
+  }
+  .ds-otp {
+    height: 64px;
+  }
+}
+@media (max-width: 380px) {
+  .auth-field-row {
+    grid-template-columns: 1fr;
+  }
+  .auth-field-row label {
+    font-size: 13px;
+  }
+  .auth-heading h1 {
+    font-size: 24px;
+  }
+  .otp-timers {
+    font-size: 12px;
+  }
+  .otp-timers .ds-button {
+    font-size: 12px;
+  }
+  .auth-actions {
+    flex-wrap: wrap;
+  }
+}
+
+.auth-menu,
+.auth-back,
+.mobile-instruction {
+  display: none;
+}
+.signup-form > .ds-field input {
+  height: 48px;
+}
+.signup-form input:is([name="email"], [name="phone_number"], [name="username"]),
+.otp-contact bdi {
+  font-family: var(--desk-mono), sans-serif;
+  font-weight: 500;
+  text-align: left;
+}
+.signup-form
+  input:is([name="email"], [name="phone_number"], [name="username"]) {
+  font-size: 14px;
+}
+.signup-form input[name="username"]::placeholder {
+  text-align: left;
+}
+.journey-request-meta .ds-badge {
+  width: min(153px, 45%);
+}
+@media (max-width: 900px) {
+  .auth-layout:not(.auth-layout--login) {
+    padding-top: 0;
+  }
+  .auth-layout:not(.auth-layout--login) .auth-brand {
+    height: 78px;
+    margin: 0 -20px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--desk-line);
+  }
+  .auth-menu {
+    display: block;
+    position: relative;
+    margin-right: auto;
+  }
+  .auth-menu summary {
+    display: block;
+    cursor: pointer;
+  }
+  .auth-menu nav {
+    position: absolute;
+    left: 0;
+    top: 36px;
+    display: grid;
+    gap: 12px;
+    white-space: nowrap;
+    background: white;
+    border: 1px solid var(--desk-line);
+    border-radius: 12px;
+    padding: 16px;
+    z-index: 2;
+  }
+  .auth-layout:not(.auth-layout--login) .auth-heading {
+    margin-top: 20px;
+  }
+  .auth-back {
+    display: block;
+    float: right;
+    margin: 13px 0 0 12px;
+  }
+  .auth-layout:not(.auth-layout--login) h1 {
+    font-size: 22px;
+    line-height: 52px;
+  }
+  .auth-heading p:first-of-type {
+    display: none;
+  }
+  .auth-heading .mobile-instruction {
+    display: block;
+    margin-top: 37px;
+    line-height: 32px;
+  }
+  .signup-form {
+    margin-top: 20px;
+    gap: 18px;
+  }
+  .signup-form .ds-contact-tabs {
+    margin-bottom: 5px;
+  }
+  .auth-field-row {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .auth-field-row input {
+    height: 48px;
+  }
+  .signup-form .auth-actions {
+    margin-top: 35px;
+  }
+  .otp-contact {
+    margin-top: 18px;
+    min-height: 32px;
+    font-size: 15px;
+  }
+  .otp-form .ds-otp-field {
+    margin-top: 52px;
+  }
+  .otp-timers {
+    margin-top: 36px;
+  }
+  .ds-otp-digits span {
+    font-size: 23px;
+  }
+}

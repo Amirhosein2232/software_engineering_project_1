@@ -32,12 +32,16 @@ let requestInterceptorId: number | null = null;
 let responseInterceptorId: number | null = null;
 
 
-const excludedEndpoints = [
+const formEndpoints = [
     "/api/auth/login",
     "/api/auth/sign_up/email",
     "/api/auth/sign_up/phone",
     "/api/auth/request_otp/signup/email",
     "/api/auth/request_otp/signup/phone",
+];
+
+const excludedEndpoints = [
+    ...formEndpoints,
     "/api/auth/refresh-token",
     "/api/auth/logout",
 ];
@@ -157,7 +161,9 @@ export const setupInterceptors = (): void => {
 
 
             if (!canRefresh) {
-                notifyApiError(error);
+                if (!formEndpoints.includes(originalRequest?.url ?? "") && !isRefreshEndpoint) {
+                    notifyApiError(error);
+                }
 
                 return Promise.reject(error);
             }

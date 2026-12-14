@@ -1,0 +1,28 @@
+:root {
+  --desk-canvas: #f6f7fb;
+  --desk-surface: #ffffff;
+  --desk-ink: #171e38;
+  --desk-muted: #586582;
+  --desk-line: #e0e5f0;
+  --desk-light: #f1f4fa;
+  --desk-brand: #5044df;
+  --desk-deep: #31299a;
+  --desk-tint: #efeeff;
+  --desk-night: #1e204e;
+  --desk-focus: #a89aff;
+  --desk-accent: #fdb87b;
+  --desk-blue: #185bab;
+  --desk-sky: #e7f2ff;
+  --desk-warm: #934609;
+  --desk-peach: #fff0d9;
+  --desk-green: #067553;
+  --desk-mint: #dff7ee;
+  --desk-danger: #b72e47;
+  --desk-rose: #ffeaf0;
+  --desk-font: "Vazirmatn";
+  --desk-mono: "IBM Plex Mono";
+  --desk-control: 12px;
+  --desk-panel: 18px;
+  --desk-spacing: 8px;
+  --desk-button: 48px;
+}

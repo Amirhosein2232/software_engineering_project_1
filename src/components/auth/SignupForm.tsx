@@ -1,580 +1,353 @@
-import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useSnackbar } from "notistack";
-import { useNavigate } from "react-router-dom";
-import { z } from "zod";
-
-import {
-  Box,
-  Button,
-  CircularProgress,
-  Paper,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup,
-  Typography,
-} from "@mui/material";
-
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
-
-import {
-  signupEmailSchema,
-  signupPhoneSchema,
-  emailOTPSchema,
-  phoneOTPSchema,
-} from "../../auth/auth.schemas";
-
+import { signupEmailSchema, signupPhoneSchema } from "../../auth/auth.schemas";
 import {
   requestSignupEmailOTP,
   requestSignupPhoneOTP,
 } from "../../auth/auth.api";
-
-
-type SignupMethod = "email" | "phone";
-type SignupStep = "details" | "otp";
-
-type EmailInput = z.input<typeof signupEmailSchema>;
-type PhoneInput = z.input<typeof signupPhoneSchema>;
-
-type EmailOutput = z.output<typeof signupEmailSchema>;
-type PhoneOutput = z.output<typeof signupPhoneSchema>;
-
-
-const SignupForm = () => {
-  const [method, setMethod] = useState<SignupMethod>("email");
-
-  const [step, setStep] = useState<SignupStep>("details");
-
-  const [isRequestingOtp, setIsRequestingOtp] = useState(false);
-
-  const { signUpWithEmail, signUpWithPhone } = useAuth();
-
-  const { enqueueSnackbar } = useSnackbar();
-
-  const navigate = useNavigate();
-
-
-  const emailForm = useForm<EmailInput, unknown, EmailOutput>({
-    resolver: zodResolver(signupEmailSchema),
-
-    defaultValues: {
-      username: "",
-      password: "",
-      email: "",
-      otp_code: "",
-      full_name: "",
-      student_number: "",
-    },
-  });
-
-
-  const phoneForm = useForm<PhoneInput, unknown, PhoneOutput>({
-    resolver: zodResolver(signupPhoneSchema),
-
-    defaultValues: {
-      username: "",
-      password: "",
-      phone_number: "",
-      otp_code: "",
-      full_name: "",
-      student_number: "",
-    },
-  });
-
-
-  const handleEmailOtpRequest = async () => {
-    const result = emailOTPSchema.safeParse({
-      email: emailForm.getValues("email"),
-    });
-
-    if (!result.success) {
-      emailForm.setError("email", {
-        type: "manual",
-        message: result.error.issues[0]?.message,
-      });
-
-      return;
-    }
-
-    setIsRequestingOtp(true);
-
-    try {
-      await requestSignupEmailOTP({
-        email: result.data.email,
-      });
-
-      setStep("otp");
-
-      enqueueSnackbar(
-        "کد تأیید درخواست شد. در نسخه فعلی کد در ترمینال بک‌اند چاپ می‌شود.",
-        { variant: "success" },
-      );
-    } catch {
-      // API errors are handled by the Axios interceptor.
-    } finally {
-      setIsRequestingOtp(false);
-    }
-  };
-
-
-  const handlePhoneOtpRequest = async () => {
-    const result = phoneOTPSchema.safeParse({
-      phone_number: phoneForm.getValues("phone_number"),
-    });
-
-    if (!result.success) {
-      phoneForm.setError("phone_number", {
-        type: "manual",
-        message: result.error.issues[0]?.message,
-      });
-
-      return;
-    }
-
-    setIsRequestingOtp(true);
-
-    try {
-      await requestSignupPhoneOTP({
-        phone_number: result.data.phone_number,
-      });
-
-      setStep("otp");
-
-      enqueueSnackbar(
-        "کد تأیید درخواست شد. در نسخه فعلی کد در ترمینال بک‌اند چاپ می‌شود.",
-        { variant: "success" },
-      );
-    } catch {
-      // API errors are handled by the Axios interceptor.
-    } finally {
-      setIsRequestingOtp(false);
-    }
-  };
-
-
-  const handleEmailSignup = async (values: EmailOutput) => {
-    try {
-      await signUpWithEmail(values);
-
-      enqueueSnackbar("ثبت‌نام با موفقیت انجام شد.", { variant: "success" });
-
-      navigate("/dashboard", { replace: true });
-    } catch {
-      // API errors are handled by the Axios interceptor.
-    }
-  };
-
-
-  const handlePhoneSignup = async (values: PhoneOutput) => {
-    try {
-      await signUpWithPhone(values);
-
-      enqueueSnackbar("ثبت‌نام با موفقیت انجام شد.", { variant: "success" });
-
-      navigate("/dashboard", { replace: true });
-    } catch {
-      // API errors are handled by the Axios interceptor.
-    }
-  };
-
-  const handleEmailInvalid = (errors: typeof emailForm.formState.errors) => {
-    console.error("Email signup validation errors:", errors);
-
-    const firstError = Object.values(errors).find((error) => error?.message);
-
-    enqueueSnackbar(
-      firstError?.message ?? "لطفاً اطلاعات ثبت‌نام را بررسی کنید.",
-      { variant: "error" },
-    );
-  };
-
-
-  const handlePhoneInvalid = (errors: typeof phoneForm.formState.errors) => {
-    console.error("Phone signup validation errors:", errors);
-
-    const firstError = Object.values(errors).find((error) => error?.message);
-
-    enqueueSnackbar(
-      firstError?.message ?? "لطفاً اطلاعات ثبت‌نام را بررسی کنید.",
-      { variant: "error" },
-    );
-  };
-
-
-  const handleMethodChange = (
-    _event: React.MouseEvent<HTMLElement>,
-    newMethod: SignupMethod | null,
-  ) => {
-    if (!newMethod) return;
-
-    setMethod(newMethod);
-    setStep("details");
-
-    emailForm.setValue("otp_code", "");
-    phoneForm.setValue("otp_code", "");
-  };
-
-
-  const handleBack = () => {
-    setStep("details");
-
-    if (method === "email") {
-      emailForm.setValue("otp_code", "");
-    } else {
-      phoneForm.setValue("otp_code", "");
-    }
-  };
-
-
-  return (
-    <Box
-      dir="rtl"
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        bgcolor: "#f5f6fa",
-        p: 2,
-      }}
-    >
-      <Paper
-        elevation={3}
-        sx={{
-          width: "100%",
-          maxWidth: 460,
-          p: 4,
-          borderRadius: 3,
-        }}
-      >
-        {/* Header */}
-
-        <Box sx={{ textAlign: "center", mb: 3 }}>
-          <Typography variant="h5" sx={{ fontWeight: 700 }} gutterBottom>
-            ایجاد حساب کاربری
-          </Typography>
-
-          <Typography variant="body2" color="text.secondary">
-            برای ثبت‌نام اطلاعات خود را وارد کنید.
-          </Typography>
-        </Box>
-
-        {/* Signup Method */}
-
-        <ToggleButtonGroup
-          value={method}
-          exclusive
-          fullWidth
-          onChange={handleMethodChange}
-          sx={{ mb: 3 }}
-        >
-          <ToggleButton value="email">ثبت‌نام با ایمیل</ToggleButton>
-
-          <ToggleButton value="phone">ثبت‌نام با موبایل</ToggleButton>
-        </ToggleButtonGroup>
-
-        {/* Email Form */}
-
-        {method === "email" && (
-          <Box
-            component="form"
-            onSubmit={emailForm.handleSubmit(
-              handleEmailSignup,
-              handleEmailInvalid,
-            )}
-            noValidate
-          >
-            {step === "details" ? (
-              <>
-                <TextField
-                  {...emailForm.register("email")}
-                  label="ایمیل"
-                  fullWidth
-                  autoComplete="email"
-                  error={!!emailForm.formState.errors.email}
-                  helperText={emailForm.formState.errors.email?.message}
-                  sx={{ mb: 2 }}
-                  slotProps={{
-                    htmlInput: { dir: "ltr" },
-                  }}
-                />
-
-                <TextField
-                  {...emailForm.register("username")}
-                  label="نام کاربری"
-                  fullWidth
-                  error={!!emailForm.formState.errors.username}
-                  helperText={emailForm.formState.errors.username?.message}
-                  sx={{ mb: 2 }}
-                  slotProps={{
-                    htmlInput: { dir: "ltr" },
-                  }}
-                />
-
-                <TextField
-                  {...emailForm.register("password")}
-                  label="رمز عبور"
-                  type="password"
-                  fullWidth
-                  autoComplete="new-password"
-                  error={!!emailForm.formState.errors.password}
-                  helperText={emailForm.formState.errors.password?.message}
-                  sx={{ mb: 2 }}
-                  slotProps={{
-                    htmlInput: { dir: "ltr" },
-                  }}
-                />
-
-                <TextField
-                  {...emailForm.register("full_name")}
-                  label="نام و نام خانوادگی"
-                  fullWidth
-                  error={!!emailForm.formState.errors.full_name}
-                  helperText={emailForm.formState.errors.full_name?.message}
-                  sx={{ mb: 2 }}
-                />
-
-                <TextField
-                  {...emailForm.register("student_number")}
-                  label="شماره دانشجویی (اختیاری)"
-                  fullWidth
-                  error={!!emailForm.formState.errors.student_number}
-                  helperText={
-                    emailForm.formState.errors.student_number?.message
-                  }
-                  sx={{ mb: 3 }}
-                  slotProps={{
-                    htmlInput: {
-                      dir: "ltr",
-                      inputMode: "numeric",
-                    },
-                  }}
-                />
-
-                <Button
-                  type="button"
-                  variant="contained"
-                  fullWidth
-                  size="large"
-                  disabled={isRequestingOtp}
-                  onClick={handleEmailOtpRequest}
-                >
-                  {isRequestingOtp ? (
-                    <CircularProgress size={24} color="inherit" />
-                  ) : (
-                    "درخواست کد تأیید"
-                  )}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ mb: 2 }}
-                >
-                  کد ۶ رقمی ارسال‌شده به ایمیل خود را وارد کنید.
-                </Typography>
-
-                <TextField
-                  {...emailForm.register("otp_code")}
-                  label="کد تأیید"
-                  fullWidth
-                  autoFocus
-                  error={!!emailForm.formState.errors.otp_code}
-                  helperText={emailForm.formState.errors.otp_code?.message}
-                  sx={{ mb: 3 }}
-                  slotProps={{
-                    htmlInput: {
-                      dir: "ltr",
-                      maxLength: 6,
-                      inputMode: "numeric",
-                    },
-                  }}
-                />
-
-                <Button
-                  type="submit"
-                  variant="contained"
-                  fullWidth
-                  size="large"
-                  disabled={emailForm.formState.isSubmitting}
-                >
-                  {emailForm.formState.isSubmitting ? (
-                    <CircularProgress size={24} color="inherit" />
-                  ) : (
-                    "تکمیل ثبت‌نام"
-                  )}
-                </Button>
-
-                <Button fullWidth sx={{ mt: 1 }} onClick={handleBack}>
-                  بازگشت و ویرایش اطلاعات
-                </Button>
-              </>
-            )}
-          </Box>
-        )}
-
-        {/* Phone Form */}
-
-        {method === "phone" && (
-          <Box
-            component="form"
-            onSubmit={phoneForm.handleSubmit(
-              handlePhoneSignup,
-              handlePhoneInvalid,
-            )}
-            noValidate
-          >
-            {step === "details" ? (
-              <>
-                <TextField
-                  {...phoneForm.register("phone_number")}
-                  label="شماره موبایل"
-                  fullWidth
-                  autoComplete="tel"
-                  error={!!phoneForm.formState.errors.phone_number}
-                  helperText={phoneForm.formState.errors.phone_number?.message}
-                  sx={{ mb: 2 }}
-                  slotProps={{
-                    htmlInput: {
-                      dir: "ltr",
-                      inputMode: "tel",
-                    },
-                  }}
-                />
-
-                <TextField
-                  {...phoneForm.register("username")}
-                  label="نام کاربری"
-                  fullWidth
-                  error={!!phoneForm.formState.errors.username}
-                  helperText={phoneForm.formState.errors.username?.message}
-                  sx={{ mb: 2 }}
-                  slotProps={{
-                    htmlInput: { dir: "ltr" },
-                  }}
-                />
-
-                <TextField
-                  {...phoneForm.register("password")}
-                  label="رمز عبور"
-                  type="password"
-                  fullWidth
-                  autoComplete="new-password"
-                  error={!!phoneForm.formState.errors.password}
-                  helperText={phoneForm.formState.errors.password?.message}
-                  sx={{ mb: 2 }}
-                  slotProps={{
-                    htmlInput: { dir: "ltr" },
-                  }}
-                />
-
-                <TextField
-                  {...phoneForm.register("full_name")}
-                  label="نام و نام خانوادگی"
-                  fullWidth
-                  error={!!phoneForm.formState.errors.full_name}
-                  helperText={phoneForm.formState.errors.full_name?.message}
-                  sx={{ mb: 2 }}
-                />
-
-                <TextField
-                  {...phoneForm.register("student_number")}
-                  label="شماره دانشجویی (اختیاری)"
-                  fullWidth
-                  error={!!phoneForm.formState.errors.student_number}
-                  helperText={
-                    phoneForm.formState.errors.student_number?.message
-                  }
-                  sx={{ mb: 3 }}
-                  slotProps={{
-                    htmlInput: {
-                      dir: "ltr",
-                      inputMode: "numeric",
-                    },
-                  }}
-                />
-
-                <Button
-                  type="button"
-                  variant="contained"
-                  fullWidth
-                  size="large"
-                  disabled={isRequestingOtp}
-                  onClick={handlePhoneOtpRequest}
-                >
-                  {isRequestingOtp ? (
-                    <CircularProgress size={24} color="inherit" />
-                  ) : (
-                    "درخواست کد تأیید"
-                  )}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ mb: 2 }}
-                >
-                  کد ۶ رقمی ارسال‌شده به شماره موبایل خود را وارد کنید.
-                </Typography>
-
-                <TextField
-                  {...phoneForm.register("otp_code")}
-                  label="کد تأیید"
-                  fullWidth
-                  autoFocus
-                  error={!!phoneForm.formState.errors.otp_code}
-                  helperText={phoneForm.formState.errors.otp_code?.message}
-                  sx={{ mb: 3 }}
-                  slotProps={{
-                    htmlInput: {
-                      dir: "ltr",
-                      maxLength: 6,
-                      inputMode: "numeric",
-                    },
-                  }}
-                />
-
-                <Button
-                  type="submit"
-                  variant="contained"
-                  fullWidth
-                  size="large"
-                  disabled={phoneForm.formState.isSubmitting}
-                >
-                  {phoneForm.formState.isSubmitting ? (
-                    <CircularProgress size={24} color="inherit" />
-                  ) : (
-                    "تکمیل ثبت‌نام"
-                  )}
-                </Button>
-
-                <Button fullWidth sx={{ mt: 1 }} onClick={handleBack}>
-                  بازگشت و ویرایش اطلاعات
-                </Button>
-              </>
-            )}
-          </Box>
-        )}
-
-        {/* Login Link */}
-
-        <Box sx={{ textAlign: "center", mt: 3 }}>
-          <Typography variant="body2" color="text.secondary">
-            قبلاً حساب کاربری ساخته‌اید؟
-          </Typography>
-
-          <Button variant="text" onClick={() => navigate("/login")}>
-            ورود به حساب کاربری
-          </Button>
-        </Box>
-      </Paper>
-    </Box>
-  );
+import { getApiErrorMessage } from "../../api/error-handler";
+import { AuthLayout } from "./AuthLayout";
+import { Button } from "../ui/Button";
+import { TextField } from "../ui/TextField";
+import { Alert } from "../ui/Feedback";
+import { ContactTabs, type ContactMethod } from "../ui/ContactTabs";
+import { normalizeDigits } from "../../normalizeDigits";
+import { OtpInput } from "../ui/OtpInput";
+
+const initialValues = {
+  email: "",
+  phone_number: "",
+  username: "",
+  password: "",
+  full_name: "",
+  student_number: "",
 };
+const OTP_VALIDITY_SECONDS = 120;
+const OTP_RESEND_SECONDS = 30;
+function formatTime(seconds: number) {
+  return `${Math.floor(seconds / 60)
+    .toString()
+    .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`.replace(
+    /\d/g,
+    (digit) => Number(digit).toLocaleString("fa-IR"),
+  );
+}
 
-export default SignupForm;
+async function sendCode(method: ContactMethod, contact: string) {
+  const response =
+    method === "email"
+      ? await requestSignupEmailOTP({ email: contact })
+      : await requestSignupPhoneOTP({ phone_number: contact });
+  if (!response.sent) throw new Error("ارسال کد انجام نشد. دوباره تلاش کنید.");
+  return Date.now();
+}
+
+export default function SignupForm() {
+  const [method, setMethod] = useState<ContactMethod>("email");
+  const [step, setStep] = useState<"details" | "otp">("details");
+  const [values, setValues] = useState(initialValues);
+  const [code, setCode] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const requestInFlight = useRef(false);
+  const [sentTimes, setSentTimes] = useState<Record<string, number>>({});
+  const [now, setNow] = useState(Date.now);
+  const { signUpWithEmail, signUpWithPhone } = useAuth();
+  const navigate = useNavigate();
+  const contact =
+    method === "email"
+      ? values.email.trim().toLowerCase()
+      : values.phone_number.replace(/\s/g, "");
+  const sentAt = Object.hasOwn(sentTimes, contact) ? sentTimes[contact] : 0;
+  const elapsed = Math.max(0, Math.floor((now - sentAt) / 1000));
+  const expiresIn = Math.max(0, OTP_VALIDITY_SECONDS - elapsed);
+  const resendIn = Math.max(0, OTP_RESEND_SECONDS - elapsed);
+
+  const ticking = expiresIn > 0;
+  useEffect(() => {
+    if (!sentAt || !ticking) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [sentAt, ticking]);
+
+  function update(name: keyof typeof values, value: string) {
+    setNow(Date.now());
+    setValues((current) => ({ ...current, [name]: value }));
+    setErrors((current) => ({ ...current, [name]: "" }));
+    setError("");
+  }
+
+  async function requestCode() {
+    if (requestInFlight.current) return;
+    const schema =
+      method === "email"
+        ? signupEmailSchema.omit({ otp_code: true })
+        : signupPhoneSchema.omit({ otp_code: true });
+    const result = schema.safeParse({
+      ...values,
+      phone_number: values.phone_number.replace(/\s/g, ""),
+    });
+    if (!result.success) {
+      setErrors(
+        Object.fromEntries(
+          result.error.issues.map((issue) => [
+            String(issue.path[0]),
+            issue.message,
+          ]),
+        ),
+      );
+      return;
+    }
+    if (resendIn > 0) {
+      setErrors({});
+      setError("");
+      setStep("otp");
+      return;
+    }
+    requestInFlight.current = true;
+    setBusy(true);
+    setError("");
+    setErrors({});
+    try {
+      const time = await sendCode(method, contact);
+      setSentTimes((previous) => ({ ...previous, [contact]: time }));
+      setNow(time);
+      setCode("");
+      setStep("otp");
+    } catch (cause) {
+      setError(getApiErrorMessage(cause));
+    } finally {
+      setBusy(false);
+      requestInFlight.current = false;
+    }
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (step === "details") {
+      await requestCode();
+      return;
+    }
+    if (requestInFlight.current) return;
+    if (!expiresIn) {
+      setError("اعتبار کد به پایان رسیده است. کد جدید درخواست کنید.");
+      return;
+    }
+    const payload = {
+      ...values,
+      [method === "email" ? "email" : "phone_number"]: contact,
+      otp_code: code,
+    };
+    const result = (
+      method === "email" ? signupEmailSchema : signupPhoneSchema
+    ).safeParse(payload);
+    if (!result.success) {
+      setErrors(
+        Object.fromEntries(
+          result.error.issues.map((issue) => [
+            String(issue.path[0]),
+            issue.message,
+          ]),
+        ),
+      );
+      return;
+    }
+    requestInFlight.current = true;
+    setBusy(true);
+    setError("");
+    setErrors({});
+    try {
+      if ("email" in result.data) await signUpWithEmail(result.data);
+      else await signUpWithPhone(result.data);
+      navigate("/dashboard", { replace: true });
+    } catch (cause) {
+      setError(getApiErrorMessage(cause));
+    } finally {
+      setBusy(false);
+      requestInFlight.current = false;
+    }
+  }
+
+  function editDetails() {
+    setStep("details");
+    setCode("");
+    setErrors({});
+    setError("");
+  }
+  const isOtp = step === "otp";
+  return (
+    <AuthLayout
+      onBack={() => {
+        if (!busy) {
+          if (isOtp) editDetails();
+          else navigate("/login");
+        }
+      }}
+      variant={isOtp ? "otp" : "signup"}
+      title={
+        isOtp
+          ? method === "email"
+            ? "تأیید آدرس ایمیل"
+            : "تأیید شماره موبایل"
+          : "ساخت حساب دانشجویی"
+      }
+      description={
+        isOtp
+          ? `کد ۶ رقمی ارسال‌شده به این ${method === "email" ? "آدرس" : "شماره"} را وارد کنید.`
+          : "برای دریافت کد تأیید، یک راه تماس انتخاب کنید."
+      }
+    >
+      <form
+        className={isOtp ? "otp-form" : "signup-form"}
+        onSubmit={submit}
+        noValidate
+      >
+        {isOtp ? (
+          <>
+            <div className="otp-contact">
+              <bdi dir="ltr">
+                {method === "phone"
+                  ? contact.replace(/^(09\d{2})(\d{3})(\d{4})$/, "$1 $2 $3")
+                  : contact}
+              </bdi>
+              <Button variant="text" onClick={editDetails} disabled={busy}>
+                {method === "email" ? "ویرایش ایمیل" : "ویرایش شماره"}
+              </Button>
+            </div>
+            <OtpInput
+              value={code}
+              onChange={(value) => {
+                setCode(value);
+                setErrors({});
+                setError("");
+              }}
+              error={errors.otp_code}
+              disabled={busy}
+            />
+            <div className="otp-timers">
+              <span>
+                {expiresIn
+                  ? `اعتبار کد  ${formatTime(expiresIn)}`
+                  : "اعتبار کد به پایان رسید"}
+              </span>
+              <Button
+                variant="text"
+                onClick={requestCode}
+                disabled={busy || resendIn > 0}
+              >
+                {resendIn
+                  ? `ارسال مجدد تا ${formatTime(resendIn)}`
+                  : "ارسال مجدد کد"}
+              </Button>
+            </div>
+            {error && <Alert>{error}</Alert>}
+            <div className="auth-actions">
+              <Button type="submit" loading={busy} disabled={!expiresIn}>
+                تأیید و ثبت‌نام
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <ContactTabs
+              value={method}
+              disabled={busy}
+              onChange={(value) => {
+                setNow(Date.now());
+                setMethod(value);
+                setErrors({});
+                setError("");
+              }}
+            />
+            {method === "email" ? (
+              <TextField
+                label="ایمیل"
+                name="email"
+                type="email"
+                placeholder="niloufar@example.com"
+                autoComplete="email"
+                dir="ltr"
+                value={values.email}
+                onChange={(event) => update("email", event.target.value)}
+                error={errors.email}
+                disabled={busy}
+              />
+            ) : (
+              <TextField
+                label="شماره موبایل"
+                name="phone_number"
+                type="tel"
+                placeholder="0912 000 0000"
+                autoComplete="tel"
+                dir="ltr"
+                value={values.phone_number}
+                onChange={(event) =>
+                  update("phone_number", normalizeDigits(event.target.value))
+                }
+                error={errors.phone_number}
+                disabled={busy}
+              />
+            )}
+            <TextField
+              label="نام کاربری"
+              name="username"
+              placeholder="niloufar_ahmadi"
+              autoComplete="username"
+              dir="ltr"
+              value={values.username}
+              onChange={(event) => update("username", event.target.value)}
+              error={errors.username}
+              disabled={busy}
+            />
+            <TextField
+              label="رمز عبور"
+              name="password"
+              type="password"
+              placeholder="حداقل ۸ نویسه شامل حرف و رقم"
+              autoComplete="new-password"
+              dir="ltr"
+              value={values.password}
+              onChange={(event) => update("password", event.target.value)}
+              error={errors.password}
+              disabled={busy}
+            />
+            <div className="auth-field-row">
+              <TextField
+                label="نام کامل (اختیاری)"
+                name="full_name"
+                autoComplete="name"
+                placeholder="نیلوفر احمدی"
+                value={values.full_name}
+                onChange={(event) => update("full_name", event.target.value)}
+                error={errors.full_name}
+                disabled={busy}
+              />
+              <TextField
+                label="شماره دانشجویی (اختیاری)"
+                name="student_number"
+                inputMode="numeric"
+                dir="ltr"
+                placeholder="۱۱ رقم"
+                value={values.student_number}
+                onChange={(event) =>
+                  update("student_number", normalizeDigits(event.target.value))
+                }
+                error={errors.student_number}
+                disabled={busy}
+              />
+            </div>
+            {error && <Alert>{error}</Alert>}
+            <div className="auth-actions">
+              <Button type="submit" loading={busy}>
+                {resendIn ? "وارد کردن کد" : "دریافت کد تأیید"}
+              </Button>
+              <Link to="/login">ورود به حساب</Link>
+            </div>
+          </>
+        )}
+      </form>
+    </AuthLayout>
+  );
+}
