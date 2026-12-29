@@ -1,10 +1,10 @@
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.modules.admin.models import Department, DepartmentMember, Category
+from src.modules.catalog.models import Department, DepartmentMember, Category
 from src.modules.auth.models import Role, User
-from src.modules.operator.models import TicketAssignment, TicketStatusHistory
-from src.modules.student.models import Ticket
+from src.modules.tickets.models import TicketAssignment, TicketStatusHistory
+from src.modules.tickets.models import Ticket
 from src.modules.auth.repository import revoke_all_user_refresh_tokens
 # ---------------------------------------------------------------------------
 # Users — lookup by unique field

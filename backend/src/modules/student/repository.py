@@ -1,8 +1,8 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.modules.admin.models import Category
-from src.modules.student.models import Message, Ticket
+from src.modules.catalog.models import Category
+from src.modules.tickets.models import Message, Ticket
 
 
 # ---------------------------------------------------------------------------

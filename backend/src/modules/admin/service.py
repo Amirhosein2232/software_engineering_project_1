@@ -17,8 +17,8 @@ from src.modules.admin.validation import (
     DepartmentDetailOut,
     DepartmentOut,
 )
-from src.modules.operator.models import TicketAssignment
-from src.modules.student.models import Ticket
+from src.modules.tickets.models import TicketAssignment
+from src.modules.tickets.models import Ticket
 from src.shared.security import hash_password
 
 # ---------------------------------------------------------------------------
@@ -247,18 +247,21 @@ async def deactivate_user_service(
     if target_user_id == acting_user_id:
         raise HTTPException(400, "You cannot deactivate your own account")
 
-    # 1. Atomic flip FIRST. Only the winning request proceeds.
-    flipped = await repo.deactivate_user_atomic(db, target_user_id)
-    if flipped is None:
-        await db.rollback()
-        # Distinguish "not found" from "already inactive" (same pattern
-        # as activate_user_service).
-        existing = await repo.get_user_by_id(db, target_user_id)
-        if existing is None:
-            raise HTTPException(404, "User not found")
+    # 1. Existence + state check FIRST (avoids get_user_by_id after rollback).
+    existing = await repo.get_user_by_id(db, target_user_id)
+    if existing is None:
+        raise HTTPException(404, "User not found")
+    if not existing.is_active:
         raise HTTPException(409, "User is already deactivated")
 
-    # 2. We won the flip — release any tickets still assigned to this user.
+    # 2. Atomic flip — proves we won the race against a concurrent deactivate.
+    flipped = await repo.deactivate_user_atomic(db, target_user_id)
+    if flipped is None:
+        # Lost the race: someone else flipped it between step 1 and step 2.
+        await db.rollback()
+        raise HTTPException(409, "User is already deactivated")
+
+    # 3. Release any tickets still assigned to this user.
     affected = await repo.list_tickets_assigned_to_user(db, target_user_id)
     username_label = flipped.username
 
@@ -284,10 +287,10 @@ async def deactivate_user_service(
             note=f"Operator '{username_label}' deactivated; ticket returned to queue",
         )
 
-    # 3. Revoke sessions in the same transaction.
+    # 4. Revoke sessions in the same transaction.
     await repo.revoke_all_user_refresh_tokens(db, target_user_id)
 
-    # 4. Commit everything atomically.
+    # 5. Commit everything atomically.
     await db.commit()
 
 async def activate_user_service(
@@ -910,6 +913,11 @@ async def assign_ticket_operator_service(
         raise HTTPException(
             409,
             "Assignment is ended. Reopen the ticket before assigning an operator.",
+        )
+    if assignment.assigned_to is not None:
+        raise HTTPException(
+            409,
+            "Ticket is already assigned to an operator. Force-release it first.",
         )
 
     # 4. Validate department membership

@@ -69,8 +69,7 @@ def _change_otp_key(user_id: int, channel: str, contact: str) -> str:
 
 
 async def _store_otp(key: str, code: str, ttl_seconds: int = OTP_TTL_SECONDS) -> None:
-    await redis_client.setex(key, ttl_seconds, code)
-
+    await redis_client.set(key, code, ex=ttl_seconds)
 
 async def _consume_otp(key: str, submitted: str) -> None:
     attempts_key = f"{key}:attempts"
@@ -190,7 +189,7 @@ async def request_otp_service(
     # 3. Generate + store
     code = _generate_otp()
     await _store_otp(key, code)
-    await redis_client.setex(cooldown_key, OTP_REQUEST_COOLDOWN_SECONDS, "1")
+    await redis_client.set(cooldown_key, "1", ex=OTP_REQUEST_COOLDOWN_SECONDS)
 
     # TODO: replace print with real SMS/email provider
     print(f"[OTP] purpose={purpose} channel={channel} to={normalized} code={code}")
