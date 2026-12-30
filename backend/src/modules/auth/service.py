@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.modules.auth import repository as repo
 from src.modules.auth.models import User
 from src.modules.auth.validation import UserOut
+from src.shared import cache
 from src.shared.config import settings
 from src.shared.jwt_toolkit import create_access_token
 from src.shared.redis_client import redis_client
@@ -69,8 +70,7 @@ def _change_otp_key(user_id: int, channel: str, contact: str) -> str:
 
 
 async def _store_otp(key: str, code: str, ttl_seconds: int = OTP_TTL_SECONDS) -> None:
-    await redis_client.setex(key, ttl_seconds, code)
-
+    await redis_client.set(key, code, ex=ttl_seconds)
 
 async def _consume_otp(key: str, submitted: str) -> None:
     attempts_key = f"{key}:attempts"
@@ -190,7 +190,7 @@ async def request_otp_service(
     # 3. Generate + store
     code = _generate_otp()
     await _store_otp(key, code)
-    await redis_client.setex(cooldown_key, OTP_REQUEST_COOLDOWN_SECONDS, "1")
+    await redis_client.set(cooldown_key, "1", ex=OTP_REQUEST_COOLDOWN_SECONDS)
 
     # TODO: replace print with real SMS/email provider
     print(f"[OTP] purpose={purpose} channel={channel} to={normalized} code={code}")
@@ -414,6 +414,10 @@ async def update_profile_service(
     full_name: str | None = None,
     student_number: str | None = None,
 ) -> UserOut:
+    # `user` may have come from the cache as a detached instance — re-load
+    # it into this session so flush()/refresh() work on it.
+    user = await db.get(User, user.id) or user
+
     if student_number is not None and student_number != user.student_number:
         existing = await repo.get_user_by_student_number(db, student_number)
         if existing is not None and existing.id != user.id:
@@ -427,6 +431,8 @@ async def update_profile_service(
         raise HTTPException(409, "Student number already registered")
 
     await db.commit()
+
+    await cache.delete(cache.user_key(updated.id))
 
     role = await repo.get_role_by_id(db, updated.role_id)
     if role is None:
@@ -452,6 +458,10 @@ async def change_password_service(
     old_password: str,
     new_password: str,
 ) -> None:
+    # `user` may have come from the cache as a detached instance — re-load
+    # it into this session so flush()/refresh() work on it.
+    user = await db.get(User, user.id) or user
+
     if not verify_password(old_password, user.password_hash):
         raise HTTPException(401, "Old password is incorrect")
 
@@ -462,6 +472,8 @@ async def change_password_service(
     await repo.revoke_all_user_refresh_tokens(db, user.id)
     await db.commit()
 
+    await cache.delete(cache.user_key(user.id))
+
 
 async def change_email_service(
     db: AsyncSession,
@@ -470,6 +482,10 @@ async def change_email_service(
     new_email: str,
     otp_code: str,
 ) -> User:
+    # `user` may have come from the cache as a detached instance — re-load
+    # it into this session so flush()/refresh() work on it.
+    user = await db.get(User, user.id) or user
+
     normalized = _normalize_contact("email", new_email)
     await _consume_otp(_change_otp_key(user.id, "email", normalized), otp_code)
 
@@ -486,6 +502,9 @@ async def change_email_service(
         raise HTTPException(409, "Email already registered")
 
     await db.commit()
+
+    await cache.delete(cache.user_key(updated.id))
+
     return updated
 
 
@@ -496,6 +515,10 @@ async def change_phone_service(
     new_phone: str,
     otp_code: str,
 ) -> User:
+    # `user` may have come from the cache as a detached instance — re-load
+    # it into this session so flush()/refresh() work on it.
+    user = await db.get(User, user.id) or user
+
     normalized = _normalize_contact("phone", new_phone)
     await _consume_otp(_change_otp_key(user.id, "phone", normalized), otp_code)
 
@@ -512,4 +535,7 @@ async def change_phone_service(
         raise HTTPException(409, "Phone already registered")
 
     await db.commit()
+
+    await cache.delete(cache.user_key(updated.id))
+
     return updated

@@ -1,10 +1,10 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.modules.admin.models import Category, Department, DepartmentMember
+from src.modules.catalog.models import Category, Department, DepartmentMember
 from src.modules.auth.models import User
-from src.modules.operator.models import TicketAssignment, TicketStatusHistory
-from src.modules.student.models import Message, Ticket
+from src.modules.tickets.models import TicketAssignment, TicketStatusHistory
+from src.modules.tickets.models import Message, Ticket
 
 
 # ---------------------------------------------------------------------------
@@ -136,11 +136,8 @@ def _build_ticket_list_filters(
         # Tickets waiting to be claimed. ended_at must be NULL so we don't
         # include resolved tickets whose assignee was released (shouldn't
         # happen given the workflow, but defensive).
-        conditions.append(
-            TicketAssignment.ended_at.is_(None),
-            TicketAssignment.assigned_to.is_(None),
-        )
-
+        conditions.append(TicketAssignment.ended_at.is_(None))
+        conditions.append(TicketAssignment.assigned_to.is_(None))
     return conditions
 
 

@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.operator import repository as repo
-from src.modules.operator.models import TicketAssignment
+from src.modules.tickets.models import TicketAssignment
 from src.modules.operator.validation import (
     DepartmentOut,
     MessageOut,
@@ -14,7 +14,7 @@ from src.modules.operator.validation import (
     _AssigneeSummary,
     _CreatorSummary,
 )
-from src.modules.student.models import Ticket
+from src.modules.tickets.models import Ticket
 
 
 # ---------------------------------------------------------------------------
@@ -204,7 +204,7 @@ async def list_department_tickets_service(
     assignments_by_ticket: dict[int, TicketAssignment] = {}
     if tickets:
         from sqlalchemy import select
-        from src.modules.operator.models import TicketAssignment as TA
+        from src.modules.tickets.models import TicketAssignment as TA
 
         ticket_ids = [t.id for t in tickets]
         result = await db.execute(

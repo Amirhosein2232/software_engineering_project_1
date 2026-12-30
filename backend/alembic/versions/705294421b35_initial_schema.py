@@ -1,8 +1,8 @@
-"""initial schema: all modules
+"""initial schema
 
-Revision ID: 4b323d3c11df
+Revision ID: 705294421b35
 Revises: 
-Create Date: 2026-12-08 21:51:48.391517
+Create Date: 2026-12-29 18:53:16.689903
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '4b323d3c11df'
+revision: str = '705294421b35'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

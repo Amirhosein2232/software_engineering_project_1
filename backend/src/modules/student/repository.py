@@ -1,19 +1,14 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.modules.admin.models import Category
-from src.modules.student.models import Message, Ticket
+from src.modules.catalog.models import Category
+from src.modules.tickets.models import Message, Ticket
 
 
 # ---------------------------------------------------------------------------
-# Categories — read
+# Categories — read (single only; the full-list read lives in catalog.repository
+# and is Redis-cached)
 # ---------------------------------------------------------------------------
-
-async def list_all_categories(db: AsyncSession) -> list[Category]:
-    """Fetch every category once. Caller maps category_id -> name in Python."""
-    result = await db.execute(select(Category).order_by(Category.name.asc()))
-    return list(result.scalars().all())
-
 
 async def get_category_by_id(
     db: AsyncSession, category_id: int

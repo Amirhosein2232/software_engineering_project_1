@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=15, validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES")
     refresh_token_expire_days: int = Field(default=7, validation_alias="REFRESH_TOKEN_EXPIRE_DAYS")
 
+    seed_admin_password: str = Field(
+        default="change-me-before-deploy",
+        validation_alias="SEED_ADMIN_PASSWORD",
+    )
     @property
     def database_url(self) -> str:
         pw = quote_plus(self.db_password)

@@ -6,9 +6,10 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.modules.admin.models import Category
+from src.modules.catalog import repository as catalog_repo
+from src.modules.catalog.models import Category
 from src.modules.student import repository as repo
-from src.modules.student.models import Message, Ticket
+from src.modules.tickets.models import Message, Ticket
 from src.modules.student.validation import (
     CategoryOut,
     MessageOut,
@@ -79,7 +80,7 @@ async def _build_ticket_out(db: AsyncSession, ticket: Ticket) -> TicketOut:
 # ---------------------------------------------------------------------------
 
 async def list_categories_service(db: AsyncSession) -> list[CategoryOut]:
-    categories = await repo.list_all_categories(db)
+    categories = await catalog_repo.list_categories(db)
     return [
         CategoryOut(id=c.id, name=c.name, description=c.description)
         for c in categories
@@ -157,7 +158,7 @@ async def list_my_tickets_service(
         category_id=category_id,
     )
 
-    categories = await repo.list_all_categories(db)
+    categories = await catalog_repo.list_categories(db)
     category_names = {c.id: c.name for c in categories}
 
     items = [
