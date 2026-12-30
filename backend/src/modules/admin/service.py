@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.admin import repository as repo
+from src.modules.catalog import repository as catalog_repo
 from src.modules.admin.validation import (
     AdminTicketListOut,
     AdminTicketOut,
@@ -19,6 +20,7 @@ from src.modules.admin.validation import (
 )
 from src.modules.tickets.models import TicketAssignment
 from src.modules.tickets.models import Ticket
+from src.shared import cache
 from src.shared.security import hash_password
 
 # ---------------------------------------------------------------------------
@@ -227,6 +229,8 @@ async def update_user_service(
 
     await db.commit()
 
+    await cache.delete(cache.user_key(updated.id))
+
     return AdminUserOut(
         id=updated.id,
         username=updated.username,
@@ -293,6 +297,9 @@ async def deactivate_user_service(
     # 5. Commit everything atomically.
     await db.commit()
 
+    await cache.delete(cache.user_key(target_user_id))
+
+
 async def activate_user_service(
     db: AsyncSession, user_id: int
 ) -> AdminUserOut:
@@ -309,6 +316,8 @@ async def activate_user_service(
         raise HTTPException(500, "Server misconfigured: role missing")
 
     await db.commit()
+
+    await cache.delete(cache.user_key(user_id))
 
     return AdminUserOut(
         id=flipped.id,
@@ -329,7 +338,7 @@ async def activate_user_service(
 # ---------------------------------------------------------------------------
 
 async def list_departments_service(db: AsyncSession) -> list[DepartmentOut]:
-    departments = await repo.list_departments(db)
+    departments = await catalog_repo.list_departments(db)
 
     return [
         DepartmentOut(
@@ -393,6 +402,8 @@ async def create_department_service(
         await db.rollback()
         raise HTTPException(409, "A department with this name already exists")
 
+    await cache.delete(cache.departments_all_key())
+
     return DepartmentOut(
         id=created.id,
         name=created.name,
@@ -435,6 +446,8 @@ async def update_department_service(
 
     await db.commit()
 
+    await cache.delete(cache.departments_all_key())
+
     return DepartmentOut(
         id=updated.id,
         name=updated.name,
@@ -457,6 +470,8 @@ async def delete_department_service(db: AsyncSession, department_id: int) -> Non
 
     await repo.delete_department(db, department)
     await db.commit()
+
+    await cache.delete(cache.departments_all_key())
 
 
 async def add_department_member_service(
@@ -545,7 +560,7 @@ async def remove_department_member_service(
 # ---------------------------------------------------------------------------
 
 async def list_categories_service(db: AsyncSession) -> list[CategoryOut]:
-    categories = await repo.list_categories(db)
+    categories = await catalog_repo.list_categories(db)
 
     return [
         CategoryOut(
@@ -570,6 +585,8 @@ async def create_category_service(
     except IntegrityError:
         await db.rollback()
         raise HTTPException(409, "A category with this name already exists")
+
+    await cache.delete(cache.categories_all_key())
 
     return CategoryOut(
         id=created.id,
@@ -614,6 +631,8 @@ async def update_category_service(
 
     await db.commit()
 
+    await cache.delete(cache.categories_all_key())
+
     return CategoryOut(
         id=updated.id,
         name=updated.name,
@@ -635,6 +654,8 @@ async def delete_category_service(db: AsyncSession, category_id: int) -> None:
 
     await repo.delete_category(db, category)
     await db.commit()
+
+    await cache.delete(cache.categories_all_key())
 
 # ---------------------------------------------------------------------------
 # ADMIN : TICKETS

@@ -4,6 +4,40 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.auth.models import RefreshToken, Role, User
+from src.shared import cache
+
+
+USER_TTL_SECONDS = 60
+
+
+def _user_to_dict(u: User) -> dict:
+    return {
+        "id": u.id,
+        "username": u.username,
+        "email": u.email,
+        "phone_number": u.phone_number,
+        "password_hash": u.password_hash,
+        "full_name": u.full_name,
+        "student_number": u.student_number,
+        "role_id": u.role_id,
+        "is_active": u.is_active,
+        "created_at": u.created_at.isoformat(),
+    }
+
+
+def _user_from_dict(d: dict) -> User:
+    return User(
+        id=d["id"],
+        username=d["username"],
+        email=d.get("email"),
+        phone_number=d.get("phone_number"),
+        password_hash=d["password_hash"],
+        full_name=d.get("full_name"),
+        student_number=d.get("student_number"),
+        role_id=d["role_id"],
+        is_active=d["is_active"],
+        created_at=datetime.fromisoformat(d["created_at"]),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -11,7 +45,14 @@ from src.modules.auth.models import RefreshToken, Role, User
 # ---------------------------------------------------------------------------
 
 async def get_user_by_id(db: AsyncSession, user_id: int) -> User | None:
-    return await db.get(User, user_id)
+    cached = await cache.get_json(cache.user_key(user_id))
+    if cached is not None:
+        return _user_from_dict(cached)
+
+    user = await db.get(User, user_id)
+    if user is not None:
+        await cache.set_json(cache.user_key(user_id), _user_to_dict(user), USER_TTL_SECONDS)
+    return user
 
 
 async def get_user_by_username(db: AsyncSession, username: str) -> User | None:

@@ -43,6 +43,20 @@ def _load_dotenv_if_present() -> None:
 _load_dotenv_if_present()
 
 
+@pytest_asyncio.fixture(autouse=True)
+async def _flush_redis_between_tests():
+    """Clear Redis cache + OTP state before and after every test.
+
+    Prevents cached user/category/department entries (and OTP codes) from
+    leaking across tests. Autouse so no test needs to opt in.
+    """
+    from src.shared.redis_client import redis_client
+
+    await redis_client.flushdb()
+    yield
+    await redis_client.flushdb()
+
+
 def _build_base_test_url() -> str:
     if os.getenv("TEST_DATABASE_URL"):
         return os.environ["TEST_DATABASE_URL"]

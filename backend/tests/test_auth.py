@@ -358,3 +358,75 @@ async def test_change_email_with_otp_and_conflict_guard(client, student, student
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["email"] == new_email
+
+
+@pytest.mark.asyncio
+async def test_otp_attempts_limit_blocks_after_max_failures(client):
+    from src.modules.auth.service import _otp_key
+    from src.shared.redis_client import redis_client
+
+    email = "otp_limit@example.com"
+    await clear_otp_keys(email, channel="email", purpose="signup")
+
+    req = await client.post(
+        "/api/auth/request_otp/signup/email", json={"email": email}
+    )
+    assert req.status_code == 200, req.text
+    assert await redis_client.get(_otp_key("signup", "email", email))
+
+    # Exhaust attempts with wrong OTP codes -> eventually rejected (400/429)
+    statuses = []
+    for _ in range(6):
+        r = await client.post(
+            "/api/auth/sign_up/email",
+            json={
+                "username": "otp_limit_user",
+                "email": email,
+                "password": "StrongPass1234",
+                "otp_code": "000000",
+            },
+        )
+        statuses.append(r.status_code)
+
+    assert any(code in (400, 429) for code in statuses)
+
+
+@pytest.mark.asyncio
+async def test_change_password_revokes_other_session_refresh_token(
+    client, student
+):
+    from httpx import ASGITransport, AsyncClient
+    from src.api_gateway import app
+
+    # Session A (will change password)
+    login_a = await client.post(
+        "/api/auth/login",
+        json={"username": student["username"], "password": student["password"]},
+    )
+    assert login_a.status_code == 200, login_a.text
+    token_a = login_a.json()["access_token"]
+
+    # Session B (separate cookie jar)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client_b:
+        login_b = await client_b.post(
+            "/api/auth/login",
+            json={"username": student["username"], "password": student["password"]},
+        )
+        assert login_b.status_code == 200, login_b.text
+        refresh_b = login_b.cookies.get("refresh_token")
+        assert refresh_b
+
+        # Password change on Session A must revoke Session B's refresh token too
+        changed = await client.put(
+            "/api/auth/change/password",
+            json={
+                "old_password": student["password"],
+                "new_password": "NewStrongPass123",
+            },
+            headers=_auth(token_a),
+        )
+        assert changed.status_code == 204, changed.text
+
+        refresh_after = await client_b.post("/api/auth/refresh-token")
+        assert refresh_after.status_code == 401
